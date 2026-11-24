@@ -14,6 +14,10 @@ export const catalogueImportApi = (file_url, currencies, catalogue, template) =>
   api('upande_crm.api.catalogue_import.crm_catalogue_import', {
     file_url, currencies: json(currencies), catalogue: catalogue || '', template: template || '' });
 export const templatesApi = () => api(C + 'crm_catalogue_templates', {});
+export const boxTypesApi = () => api('frappe.client.get_list', {
+  doctype: 'CRM Box Type', fields: JSON.stringify(['name', 'length_cm', 'width_cm', 'height_cm', 'volumetric_weight']),
+  limit_page_length: 0, order_by: 'name asc',
+});
 export const templateGetApi = (name) => api(C + 'crm_catalogue_template_get', { name });
 export const templateSaveApi = (template) => api(C + 'crm_catalogue_template_save', { template: json(template) });
 export const templateCopyApi = (name, new_name) => api(C + 'crm_catalogue_template_copy', { name, new_name });

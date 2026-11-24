@@ -8,7 +8,7 @@ import { LABEL } from '../../components/DialogShell';
 import ShareDialog from './ShareDialog';
 import {
   catalogueGetApi, catalogueSaveApi, catalogueStatusApi, catalogueDuplicateApi, catalogueImportApi,
-  uploadPrivate, uploadPublic, copyText, templatesApi, templateGetApi, CATALOGUE_TONE,
+  uploadPrivate, uploadPublic, copyText, templatesApi, templateGetApi, boxTypesApi, CATALOGUE_TONE,
 } from '@/lib/catalogues';
 
 // One catalogue: its header, its lines grouped by item, the offer-sheet import,
@@ -80,6 +80,9 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
     if (name) catalogueGetApi(name).then(take).catch((e) => setErr(e.message || 'Could not load'));
   }, [name]);
   useEffect(() => { templatesApi().then((d) => setTemplates(d.rows)).catch(() => setTemplates([])); }, []);
+  const [boxTypes, setBoxTypes] = useState([]);
+  useEffect(() => { boxTypesApi().then((r) => setBoxTypes(Array.isArray(r) ? r : [])).catch(() => setBoxTypes([])); }, []);
+  const boxOf = (n) => boxTypes.find((b) => b.name === n);
   useEffect(() => {
     if (doc?.template) templateGetApi(doc.template).then((d) => setTpl(d.template)).catch(() => setTpl(null));
   }, [doc?.template]);
@@ -100,7 +103,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
   const lineSpecs = (tpl?.spec_columns || []).filter((c) => c.display === 'Column');
   const productSpecs = (tpl?.spec_columns || []).filter((c) => c.display !== 'Column');
   const colourGroups = tpl?.group_by === 'Colour' ? (tpl.colour_groups || []) : [];
-  const extraCols = lineSpecs.length + 1;
+  const span = 11 + lineSpecs.length + currencies.length * 2;
   const products = doc.products || [];
   const productOf = (item) => products.find((p) => p.item === item) || { item, badges: [], note: '', specs: {} };
   const setProduct = (item, patch) => {
@@ -124,7 +127,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
   const removeLine = (i) => set({ lines: doc.lines.filter((_, n) => n !== i) });
   const addLine = (item, row) => {
     if (!item) return;
-    set({ lines: [...doc.lines, { _k: key(), item, item_name: row?.description || item, box_type: 'Standard', prices: {} }] });
+    set({ lines: [...doc.lines, { _k: key(), item, item_name: row?.title || item, box_type: 'Standard', prices: {} }] });
   };
 
   async function save() {
@@ -172,7 +175,10 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
       });
       set({ lines, products: prods, ...(res.terms && !doc.terms ? { terms: res.terms } : {}) });
       setUnmatched(res.unmatched.map((u) => ({ ...u, _k: key() })));
-      setNote(`Imported ${fmt(lines.length)} lines${res.unmatched.length ? ` · ${res.unmatched.length} need an item` : ''} — review, then Save.`);
+      const sized = (res.box_types || []).map((b) => b.name);
+      if (sized.length) boxTypesApi().then((r) => setBoxTypes(Array.isArray(r) ? r : [])).catch(() => {});
+      setNote(`Imported ${fmt(lines.length)} lines${res.unmatched.length ? ` · ${res.unmatched.length} need an item` : ''}${
+        sized.length ? ` · box size set for ${sized.join(', ')}` : ''} — review, then Save.`);
     } catch (e) { setErr(e.message); } finally { setImporting(false); if (file.current) file.current.value = ''; }
   }
 
@@ -266,7 +272,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
             {unmatched.map((u) => (
               <div key={u._k} className="flex items-center gap-3 text-[13px]">
                 <span className="w-[320px] truncate">{u.product} · {u.grade} · {u.box_type}</span>
-                <LinkSearch doctype="Item" className="w-[280px]" value="" onChange={(v) => mapUnmatched(u, v)} placeholder="Map to item…" />
+                <LinkSearch doctype="Item" titleFromDescription className="w-[280px]" value="" onChange={(v) => mapUnmatched(u, v)} placeholder="Map to item — type its name…" />
                 <button type="button" className="text-ink-3 hover:text-bad text-[12px]" onClick={() => setUnmatched((r) => r.filter((x) => x._k !== u._k))}>Skip</button>
               </div>
             ))}
@@ -277,28 +283,30 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
       <Card>
         <CardHeader>
           <div><CardTitle>Lines</CardTitle><CardSub>{fmt(doc.lines.length)} lines · {fmt(groups.length)} items · prices per unit</CardSub></div>
-          {editable && <LinkSearch doctype="Item" className="w-[260px]" value="" onChange={addLine} placeholder="Add an item…" />}
+          {editable && <LinkSearch doctype="Item" titleFromDescription className="w-[260px]" value="" onChange={addLine} placeholder="Add an item — type its name…" />}
         </CardHeader>
         <div className="tbl-wrap overflow-x-auto">
           <table className="tbl">
             <thead>
               <tr>
-                <th>Grade</th><th>Box</th><th>Colour</th><th>Group</th>{lineSpecs.map((c) => <th key={c.key}>{c.label}</th>)}
-                <th className="cell-num">Pack</th><th>Bunch</th><th className="cell-num">Weight</th>
+                {/* The offer sheet's column order (user's decision, 2026-11-24). */}
+                <th>Box</th><th>Colour</th><th>{tpl?.grade_label || 'Grade'}</th><th>Group</th>{lineSpecs.map((c) => <th key={c.key}>{c.label}</th>)}
+                <th>Bunch</th><th className="cell-num">Packrate</th>
                 {currencies.map((c) => <th key={c} className="cell-num" colSpan={2}>{c} price · tier</th>)}
-                <th>Info link</th><th />
+                <th className="cell-num">Weight</th><th>Info link</th><th>Box size</th><th className="cell-num">Vol. weight</th><th />
               </tr>
             </thead>
             <tbody>
               {groups.length ? groups.map((g) => [
-                <tr key={`${g.item}-h`}><td colSpan={8 + extraCols + currencies.length * 2} className="!bg-surface-2 font-semibold text-ink">{g.item_name}</td></tr>,
+                <tr key={`${g.item}-h`}><td colSpan={span} className="!bg-surface-2 font-semibold text-ink">{g.item_name}
+                  <span className="ml-2 font-normal text-[12px] text-ink-mute">{[g.item, doc.lines[g.rows[0]]?.vbn].filter((v, n, a) => v && a.indexOf(v) === n).join(' · ')}</span></td></tr>,
                 ...g.rows.map((i) => {
                   const l = doc.lines[i];
                   return (
                     <tr key={l._k}>
-                      <td><input className={`${INPUT} ${W.grade}`} disabled={!editable} value={l.grade || ''} onChange={(e) => setLine(i, { grade: e.target.value })} /></td>
-                      <td><input className={`${INPUT} ${W.box}`} disabled={!editable} value={l.box_type || ''} onChange={(e) => setLine(i, { box_type: e.target.value })} /></td>
+                      <td><input className={`${INPUT} ${W.box}`} list="crm-box-types" disabled={!editable} value={l.box_type || ''} onChange={(e) => setLine(i, { box_type: e.target.value })} /></td>
                       <td><input className={`${INPUT} ${W.colour}`} disabled={!editable} value={l.color || ''} onChange={(e) => setLine(i, { color: e.target.value })} /></td>
+                      <td><input className={`${INPUT} ${W.grade}`} disabled={!editable} value={l.grade || ''} onChange={(e) => setLine(i, { grade: e.target.value })} /></td>
                       <td>{colourGroups.length ? (
                         <select className={`${INPUT} min-w-[120px]`} disabled={!editable} value={l.colour_group || ''} onChange={(e) => setLine(i, { colour_group: e.target.value || null })}>
                           <option value="">{l.group ? `Auto: ${l.group}` : 'Auto'}</option>
@@ -308,23 +316,32 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
                         <td key={c.key}><input className={`${INPUT} min-w-[90px]`} disabled={!editable} value={l.specs?.[c.key] ?? ''}
                           onChange={(e) => setLine(i, { specs: { ...(l.specs || {}), [c.key]: e.target.value } })} /></td>
                       ))}
-                      <td><input className={`${NUM} ${W.pack}`} disabled={!editable} type="number" value={l.pack_qty ?? ''} onChange={(e) => setLine(i, { pack_qty: e.target.value === '' ? null : Number(e.target.value) })} /></td>
                       <td><input className={`${INPUT} ${W.bunch}`} disabled={!editable} value={l.bunch || ''} onChange={(e) => setLine(i, { bunch: e.target.value })} /></td>
-                      <td><input className={`${NUM} ${W.weight}`} disabled={!editable} type="number" value={l.weight ?? ''} onChange={(e) => setLine(i, { weight: e.target.value === '' ? null : Number(e.target.value) })} /></td>
+                      <td><input className={`${NUM} ${W.pack}`} disabled={!editable} type="number" value={l.pack_qty ?? ''} onChange={(e) => setLine(i, { pack_qty: e.target.value === '' ? null : Number(e.target.value) })} /></td>
                       {currencies.map((c) => [
                         <td key={`${c}p`}><PriceInput className={`${NUM} ${W.price}`} disabled={!editable} value={l.prices?.[c]?.price} onChange={(v) => setPrice(i, c, 'price', v)} /></td>,
                         <td key={`${c}t`}><PriceInput className={`${NUM} ${W.price}`} disabled={!editable} value={l.prices?.[c]?.tier} onChange={(v) => setPrice(i, c, 'tier', v)} /></td>,
                       ])}
+                      <td><input className={`${NUM} ${W.weight}`} disabled={!editable} type="number" value={l.weight ?? ''} onChange={(e) => setLine(i, { weight: e.target.value === '' ? null : Number(e.target.value) })} /></td>
                       <td><input className={`${INPUT} ${W.url}`} disabled={!editable} value={l.info_url || ''} onChange={(e) => setLine(i, { info_url: e.target.value })} /></td>
+                      {(() => {
+                        const b = boxOf(l.box_type);
+                        const sized = b && b.length_cm && b.width_cm && b.height_cm;
+                        return [
+                          <td key="bs" className="text-[12px] text-ink-mute whitespace-nowrap" title="Set on the box type">{sized ? `${b.length_cm} × ${b.width_cm} × ${b.height_cm} cm` : '—'}</td>,
+                          <td key="vw" className="cell-num text-[12px] text-ink-mute whitespace-nowrap">{sized ? `${Number(b.volumetric_weight).toFixed(2)} kg` : '—'}</td>,
+                        ];
+                      })()}
                       <td>{editable && <button type="button" className="text-ink-3 hover:text-bad" title="Remove line" onClick={() => removeLine(i)}><Icon name="close" className="text-[16px]" /></button>}</td>
                     </tr>
                   );
                 }),
               ]) : (
-                <tr><td colSpan={8 + extraCols + currencies.length * 2}><div className="crm-empty">No lines — import an offer sheet or add an item</div></td></tr>
+                <tr><td colSpan={span}><div className="crm-empty">No lines — import an offer sheet or add an item</div></td></tr>
               )}
             </tbody>
           </table>
+          <datalist id="crm-box-types">{boxTypes.map((b) => <option key={b.name} value={b.name} />)}</datalist>
         </div>
       </Card>
 

@@ -16,6 +16,15 @@ after them (event and Christmas prices) is ignored, as the spec decides. Each
 block becomes its own line, so a row priced for both box types gives two.
 Rows from every currency tab join on (product, grade, box type).
 
+A flat sheet is read too (Marginpar's proposed layout, 2026-11): one header
+row holding `Box Type`, `Crop Name`, `VBN Code`, `Color`, `Length`, `Spec`,
+`Bunching`, `Packrate`, `Price USD`, `Weight (KG)`, `Website link`,
+`Box dimension`, `Volumetric weight` — one line per row, on any tab, with the
+currency taken from each `Price <currency>` header. It is told apart by
+`Packrate` sitting on the header row itself. A blank box type is Standard;
+`Box dimension` defines that box type (volumetric weight is calculated, the
+sheet's own figure is not read).
+
 Matching to Items never creates one: unmatched rows go back to the user to map
 by hand or skip.
 """
@@ -27,6 +36,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+from upande_crm.upande_crm.doctype.crm_box_type.crm_box_type import parse_dims
 from upande_crm.upande_crm.doctype.crm_catalogue.crm_catalogue import round_price
 
 from upande_crm.api.crm import _guard
@@ -55,6 +65,112 @@ def _header_row(ws):
         if {"product", "grade"} <= set(labels):
             return row[0].row, labels
     return None, None
+
+
+FLAT_FIELDS = (
+    # (field, test on the lower-cased header) — first match wins per field
+    ("product", lambda k: k in ("crop name", "product", "variety", "item", "item name")),
+    ("vbn", lambda k: k.startswith("vbn")),
+    ("grade", lambda k: k in ("length", "grade", "stem length")),
+    ("color", lambda k: k in ("color", "colour")),
+    ("bunch", lambda k: k.startswith("bunch")),
+    ("pack_qty", lambda k: k.startswith("packrate") or k.startswith("pack rate")),
+    ("weight", lambda k: k.startswith("weight")),
+    ("box_type", lambda k: k in ("box type", "box")),
+    ("box_dims", lambda k: k.startswith("box dim") or k.startswith("box size")),
+    ("info_url", lambda k: k.startswith("website") or k.startswith("photo") or k in ("link", "url")),
+)
+
+
+def _flat_header(ws):
+    """(row, {field: column}, {currency: {"price": col, "tier": col}}) for a flat
+    sheet's header row, else None. Flat = a product column and `Packrate` on
+    the same row."""
+    for row in ws.iter_rows(min_row=1, max_row=min(ws.max_row, 60)):
+        heads = [(c.column, _key(c.value)) for c in row if c.value is not None]
+        cols = {}
+        for field, test in FLAT_FIELDS:
+            hit = next((col for col, k in heads if test(k) and col not in cols.values()), None)
+            if hit:
+                cols[field] = hit
+        if "product" in cols and "pack_qty" in cols:
+            return row[0].row, cols, heads
+    return None
+
+
+def _price_cols(heads, wanted, tab_currency):
+    """{currency: {"price": col, "tier": col}} from `Price USD`, `Price EUR >4 boxes`, or a
+    bare `Price` (the tab's currency, or the only currency wanted)."""
+    out = {}
+    for col, k in heads:
+        if not k.startswith("price"):
+            continue
+        named = [TAB_CURRENCY.get(w.upper()) or w.upper() for w in re.findall(r"[a-z]+", k[5:])
+                 if w.upper() in TAB_CURRENCY or len(w) == 3 and w.upper() not in ("BOX", "PER")]
+        if named:  # "Price USD" is USD only, never read as another currency
+            cur = next((c for c in named if c in wanted), None)
+        else:
+            cur = tab_currency or (wanted[0] if len(wanted) == 1 else None)
+        if not cur:
+            continue
+        out.setdefault(cur, {}).setdefault("tier" if ">" in k else "price", col)
+    return out
+
+
+def _num(v):
+    """A positive number from a cell: 0.19, "$0.19", "1,200", "12 kg"; else None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return v if v > 0 else None
+    m = re.search(r"\d+(?:\.\d+)?", str(v or "").replace(",", ""))
+    n = flt(m.group(0)) if m else 0
+    return n if n > 0 else None
+
+
+def _cell_text(v):
+    """Text of a cell; whole-number floats lose their `.0` (25.0 -> "25")."""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return _text(v)
+
+
+def _parse_flat(ws, hrow, cols, heads, wanted, tab_currency, spec_headers):
+    prices = _price_cols(heads, wanted, tab_currency)
+    labels = {k: col for col, k in heads}
+    spec_cols = {key: next((labels[_key(h)] for h in hs if _key(h) in labels), None)
+                 for key, hs in (spec_headers or {}).items()}
+    rows = []
+    for r in range(hrow + 1, ws.max_row + 1):
+        get = lambda col: ws.cell(row=r, column=col).value if col else None  # noqa: E731
+        product = _text(get(cols["product"]))
+        if not product:
+            continue
+        line_prices = {}
+        for cur, pc in prices.items():
+            price = _num(get(pc.get("price")))
+            if not price:
+                continue
+            entry = {"price": round_price(price)}
+            tier = _num(get(pc.get("tier")))
+            if tier:
+                entry["tier"] = round_price(tier)
+            line_prices[cur] = entry
+        if not line_prices:
+            continue
+        pack, weight = _num(get(cols.get("pack_qty"))), _num(get(cols.get("weight")))
+        url_cell = ws.cell(row=r, column=cols["info_url"]) if cols.get("info_url") else None
+        rows.append({
+            "product": product, "grade": _cell_text(get(cols.get("grade"))), "color": _cell_text(get(cols.get("color"))),
+            "vbn": _cell_text(get(cols.get("vbn"))) or None, "info_url": _url(url_cell),
+            "box_type": _cell_text(get(cols.get("box_type"))) or STANDARD,
+            "box_dims": parse_dims(get(cols.get("box_dims"))),
+            **({"specs": {k: _cell_text(get(c)) for k, c in spec_cols.items() if c and _cell_text(get(c))}}
+               if spec_headers is not None else {}),
+            "pack_qty": flt(pack) if pack else None, "bunch": _cell_text(get(cols.get("bunch"))) or None,
+            "weight": flt(weight) if weight else None, "prices": line_prices,
+        })
+    return rows
 
 
 def _blocks(ws, hrow, labels):
@@ -119,10 +235,28 @@ def parse_offer_sheet(content, currencies, spec_headers=None):
     wanted = [c.upper() for c in currencies]
     wb = openpyxl.load_workbook(BytesIO(content), data_only=True)
     lines, order, terms = {}, [], ""
+    flat_rows = []
+    for ws in wb.worksheets:
+        found = _flat_header(ws)
+        if found:
+            hrow, cols, heads = found
+            terms = terms or _terms(ws, hrow)
+            flat_rows += _parse_flat(ws, hrow, cols, heads, wanted, _tab_currency(ws.title, wanted), spec_headers)
+    if flat_rows:
+        merged, keys = {}, []
+        for row in flat_rows:  # a product repeated on a second tab adds its prices
+            k = (row["product"], row["grade"], row["box_type"])
+            if k in merged:
+                merged[k]["prices"].update(row["prices"])
+            else:
+                merged[k] = row
+                keys.append(k)
+        return {"lines": [merged[k] for k in keys], "terms": terms}
     tabs = [(ws, _tab_currency(ws.title, wanted)) for ws in wb.worksheets]
     tabs = [(ws, cur) for ws, cur in tabs if cur]
     if not tabs:
-        frappe.throw(_("No tab in this workbook is named after {0}.").format(", ".join(wanted)))
+        frappe.throw(_("No tab in this workbook is named after {0}, and no tab has a Crop Name / Packrate "
+                       "header row.").format(", ".join(wanted)))
     for ws, cur in tabs:
         hrow, labels = _header_row(ws)
         if not hrow:
@@ -187,10 +321,13 @@ def match_items(rows):
             if n:
                 by_name.setdefault(_key(n), i.name)
                 by_norm.setdefault(_norm(n), i.name)
+    codes = {i.name for i in items}
     for row in rows:
         vbn = _text(row.get("vbn"))
         if vbn and vbn in by_vbn:
             row["item"], row["match"] = by_vbn[vbn], "vbn"
+        elif vbn and vbn in codes:  # Marginpar's item codes are the VBN codes
+            row["item"], row["match"] = vbn, "vbn"
         elif _key(row["product"]) in by_name:
             row["item"], row["match"] = by_name[_key(row["product"])], "name"
         elif _norm(row["product"]) in by_norm:
@@ -203,7 +340,8 @@ def match_items(rows):
 @frappe.whitelist(methods=["POST"])
 @requires_module("cat")
 def crm_catalogue_import(file_url, currencies, catalogue=None, template=None):
-    """Preview an uploaded offer sheet as catalogue lines; nothing is saved.
+    """Preview an uploaded offer sheet as catalogue lines. No catalogue is
+    changed; box types the sheet sizes are created (see ensure_box_types).
 
     With a template (or a catalogue, whose template is used) the template's
     spec columns are read from the sheet headers named in `import_headers`:
@@ -221,6 +359,7 @@ def crm_catalogue_import(file_url, currencies, catalogue=None, template=None):
     headers = {s.key: [h.strip() for h in (s.import_headers or s.label).split(",") if h.strip()] for s in specs}
     out = parse_offer_sheet(f.get_content(), currencies, spec_headers=headers if template else None)
     rows = match_items(out["lines"])
+    box_types = ensure_box_types(rows)
     products = {}
     if template:
         product_keys = {s.key for s in specs if s.display != "Column"}
@@ -230,5 +369,31 @@ def crm_catalogue_import(file_url, currencies, catalogue=None, template=None):
             if r["item"]:
                 products.setdefault(r["item"], {}).update({k: v for k, v in found.items() if k in product_keys})
     return {"lines": [r for r in rows if r["item"]], "unmatched": [r for r in rows if not r["item"]],
-            "terms": out["terms"],
+            "terms": out["terms"], "box_types": box_types,
             "products": [{"item": k, "specs": v} for k, v in products.items() if v]}
+
+
+def ensure_box_types(rows):
+    """Create a CRM Box Type for each box type the sheet sizes, or size one that
+    has no dimensions yet; an already-sized box type is never changed by an
+    import. Returns the box types the sheet sized: [{name, created}]."""
+    out, seen = [], set()
+    for r in rows:
+        dims, name = r.pop("box_dims", None), r.get("box_type")
+        if not dims or not name or name in seen:
+            continue
+        seen.add(name)
+        if frappe.db.exists("CRM Box Type", name):
+            bt = frappe.get_doc("CRM Box Type", name)
+            if bt.length_cm and bt.width_cm and bt.height_cm:
+                continue
+            bt.length_cm, bt.width_cm, bt.height_cm = dims
+            bt.save()
+            out.append({"name": name, "created": 0})
+        else:
+            frappe.get_doc({"doctype": "CRM Box Type", "box_name": name, "length_cm": dims[0],
+                            "width_cm": dims[1], "height_cm": dims[2]}).insert()
+            out.append({"name": name, "created": 1})
+    for r in rows:
+        r.pop("box_dims", None)
+    return out

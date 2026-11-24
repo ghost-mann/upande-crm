@@ -1,0 +1,106 @@
+{
+ "actions": [],
+ "creation": "2026-11-24 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Upande CRM",
+ "name": "CRM Box Type",
+ "modified": "2026-11-24 12:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "autoname": "field:box_name",
+ "naming_rule": "By fieldname",
+ "title_field": "box_name",
+ "sort_field": "box_name",
+ "sort_order": "ASC",
+ "track_changes": 1,
+ "states": [],
+ "field_order": [
+  "box_name",
+  "length_cm",
+  "width_cm",
+  "height_cm",
+  "column_break_dims",
+  "divisor",
+  "volumetric_weight"
+ ],
+ "fields": [
+  {
+   "fieldname": "box_name",
+   "fieldtype": "Data",
+   "label": "Box type",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "As written on the offer sheet, e.g. Standard, 1/8 box"
+  },
+  {
+   "fieldname": "length_cm",
+   "fieldtype": "Float",
+   "label": "Length (cm)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "width_cm",
+   "fieldtype": "Float",
+   "label": "Width (cm)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "height_cm",
+   "fieldtype": "Float",
+   "label": "Height (cm)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_dims",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "divisor",
+   "fieldtype": "Int",
+   "label": "Volumetric divisor",
+   "default": "6000",
+   "description": "Air freight standard: L \u00d7 W \u00d7 H (cm) \u00f7 6000"
+  },
+  {
+   "fieldname": "volumetric_weight",
+   "fieldtype": "Float",
+   "label": "Volumetric weight (kg)",
+   "read_only": 1,
+   "in_list_view": 1,
+   "precision": "2"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "export": 1,
+   "delete": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "export": 1,
+   "delete": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

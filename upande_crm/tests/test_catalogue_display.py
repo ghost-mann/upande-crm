@@ -267,3 +267,38 @@ class TestEditableEverything(DisplayCase):
         self.assertEqual(fonts["head_url"], "/files/brand-head.woff2")
         self.assertIsNone(fonts["text_url"])
         self.assertEqual(fonts["text"], "Archivo Narrow")
+
+
+class TestBoxWeights(DisplayCase):
+    def _box(self, name, dims):
+        return frappe.get_doc({"doctype": "CRM Box Type", "box_name": name, "length_cm": dims[0],
+                               "width_cm": dims[1], "height_cm": dims[2]}).insert()
+
+    def test_volumetric_weight_calculated(self):
+        self.assertEqual(self._box("Disp box A", (100, 33, 20)).volumetric_weight, 11)
+
+    def test_chargeable_weight_is_the_larger(self):
+        a, b = _items(2)
+        self._box("Disp box B", (100, 33, 20))  # 11 kg volumetric
+        doc = make_catalogue(lines=[{"item": a, "box_type": "Disp box B", "weight": 12, "prices": price(0.19)},
+                                    {"item": b, "box_type": "Disp box B", "weight": 9.5, "prices": price(0.2)}])
+        lines = {p["item"]: p["lines"][0] for g in self.groups(doc) for p in g["products"]}
+        self.assertEqual((lines[a]["weight"], lines[a]["chargeable"], lines[a]["vol_weight"]), (12, False, 11))
+        self.assertEqual((lines[b]["weight"], lines[b]["chargeable"], lines[b]["weight_actual"]), (11, True, 9.5))
+        self.assertEqual(lines[a]["box_size"], "100 × 33 × 20 cm")
+
+    def test_unsized_box_keeps_actual_weight(self):
+        a, = _items(1)
+        doc = make_catalogue(lines=[{"item": a, "box_type": "Nowhere box", "weight": 12, "prices": price(0.2)}])
+        line = self.groups(doc)[0]["products"][0]["lines"][0]
+        self.assertEqual((line["weight"], line["box_size"], line["vol_weight"]), (12, None, None))
+
+    def test_hidden_weight_hides_box_figures(self):
+        a, = _items(1)
+        self._box("Disp box C", (100, 33, 20))
+        tpl = copy_of(new="No weight", show_weight=0).insert()
+        doc = make_catalogue(template=tpl.name, lines=[{"item": a, "box_type": "Disp box C", "weight": 12,
+                                                         "prices": price(0.2)}])
+        line = self.groups(doc, tpl)[0]["products"][0]["lines"][0]
+        self.assertIsNone(line["weight"])
+        self.assertNotIn("box_size", line)

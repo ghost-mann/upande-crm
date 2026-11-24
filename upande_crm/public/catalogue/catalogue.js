@@ -207,30 +207,49 @@
     return h;
   }
 
-  function packText(l) {
-    const x = t();
-    // Priced per pack (unit = pack, e.g. per carton): "1 per carton" says nothing.
-    const perPack = l.pack_qty && !(Number(l.pack_qty) === 1 && x.unit === x.pack);
-    return [perPack ? esc(P('per_pack', { count: num(l.pack_qty) })) : '',
-      l.bunch && x.bunch ? `${esc(x.bunch.toLowerCase())} ${esc(l.bunch)}` : '',
-      l.weight ? `${num(l.weight, 2)} ${esc(x.weight)}` : ''].filter(Boolean).join(' · ');
+  // The card's table columns, in the offer sheet's order (user's decision,
+  // 2026-11-24): Box · Colour · Length · specs · Bunch · Packrate · Price ·
+  // Weight · Box size · Vol. weight. Crop name and VBN head the card. A column
+  // shows only when one of the card's lines has a value for it.
+  function columns(lines) {
+    const d = state.data, x = t();
+    const has = (f) => lines.some((l) => l[f] != null && l[f] !== '');
+    const packShown = lines.some((l) => l.pack_qty && !(Number(l.pack_qty) === 1 && x.unit === x.pack));
+    const cols = [];
+    if (has('box_type')) cols.push({ head: P('box_heading'), cls: 'xs', cell: (l) => esc(l.box_type || '') });
+    if (has('color')) cols.push({ head: P('colour_heading'), cls: 'xs', cell: (l) => esc(l.color || '') });
+    cols.push({ head: x.grade, cls: 'g', cell: (l) => esc(l.grade || '') });
+    d.specs.filter((s) => s.display === 'Column').forEach((s) => {
+      if (lines.some((l) => l.specs && l.specs[s.key] != null)) {
+        cols.push({ head: s.label, cls: 'xs', cell: (l) => (l.specs && l.specs[s.key] != null ? esc(l.specs[s.key]) : '') });
+      }
+    });
+    if (x.bunch && has('bunch')) cols.push({ head: x.bunch, cls: 'xs', cell: (l) => esc(l.bunch || '') });
+    if (packShown) cols.push({ head: P('packrate_heading'), cls: 'xs', cell: (l) => (l.pack_qty ? num(l.pack_qty) : '') });
+    cols.push({ head: x.price, cls: 'pr', price: true, cell: (l) => priceCell(l) });
+    if (has('weight')) {
+      cols.push({ head: P('weight_heading'), cls: 'xs', cell: (l) => (l.weight ? `${num(l.weight, 2)} ${esc(x.weight)}${
+        l.chargeable ? ` <small class="chg" title="${esc(num(l.weight_actual || 0, 2))} ${esc(x.weight)} actual">${esc(P('chargeable'))}</small>` : ''}` : '') });
+    }
+    if (has('box_size')) cols.push({ head: P('box_size_heading'), cls: 'xs', cell: (l) => esc(l.box_size || '') });
+    if (has('vol_weight')) cols.push({ head: P('vol_weight_heading'), cls: 'xs', cell: (l) => (l.vol_weight ? `${num(l.vol_weight, 2)} ${esc(x.weight)}` : '') });
+    return cols;
   }
 
-  function rowHtml(l, open) {
+  function rowHtml(l, open, cols) {
     const d = state.data, x = t();
     const pick = state.picks[l.line] || { qty: '', frequency: defaultFreq() };
-    const colSpecs = d.specs.filter((s) => s.display === 'Column');
-    const specCells = colSpecs.map((s) => `<td class="xs" data-label="${esc(s.label)}">${
-      l.specs && l.specs[s.key] != null ? `<span class="m-only">${esc(s.label)}: </span>${esc(l.specs[s.key])}` : '<span class="none">—</span>'}</td>`).join('');
+    const cells = cols.map((c) => {
+      const v = c.cell(l);
+      if (c.price) return `<td class="pr">${v}</td>`;
+      const label = c.cls === 'g' ? '' : `<span class="m-only">${esc(c.head)}: </span>`;
+      return `<td class="${c.cls}" data-label="${esc(c.head)}">${v ? label + v : '<span class="none">—</span>'}</td>`;
+    }).join('');
     const freq = d.frequencies.length > 1 ? `<select data-line="${esc(l.line)}" data-k="frequency" aria-label="How often">${
       d.frequencies.map((f) => `<option ${f.label === pick.frequency ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>` : '';
     const q = open ? `<td class="q"><input type="number" min="0" step="1" inputmode="numeric" placeholder="0"
         aria-label="${esc(x.qty)}" data-line="${esc(l.line)}" data-k="qty" value="${esc(pick.qty)}">${freq}</td>` : '';
-    return `<tr class="${Number(pick.qty) > 0 ? 'picked' : ''}">
-      <td class="g">${esc(l.grade || '')}${l.box_type ? `<small>${esc(l.box_type)}</small>` : ''}${
-        l.color ? `<span class="clr">${esc(l.color)}</span>` : ''}</td>
-      <td class="pk">${packText(l)}</td>${specCells}
-      <td class="pr">${priceCell(l)}</td>${q}</tr>`;
+    return `<tr class="${Number(pick.qty) > 0 ? 'picked' : ''}">${cells}${q}</tr>`;
   }
 
   function productHtml(g, p) {
@@ -244,9 +263,9 @@
     const sw = g.swatch ? `<div class="sw" style="background:${esc(g.swatch)};color:${esc(g.swatch_ink || 'inherit')}">
       <span>${esc(g.label)}</span>${code ? `<span>${esc(code)}</span>` : ''}</div>` : '';
     const more = (p.lines.find((l) => safeUrl(l.info_url) && /^https?:/i.test(l.info_url)) || {}).info_url;
-    const colSpecs = d.specs.filter((s) => s.display === 'Column');
-    const head = `<thead><tr><th>${esc(x.grade)}</th><th>${esc(P('pack_heading'))}</th>${colSpecs.map((s) => `<th>${esc(s.label)}</th>`).join('')}
-      <th style="text-align:right">${esc(x.price)}</th>${d.open ? `<th style="text-align:right">${esc(x.qty)}</th>` : ''}</tr></thead>`;
+    const cols = columns(p.lines);
+    const head = `<thead><tr>${cols.map((c) => `<th${c.price ? ' style="text-align:right"' : ''}>${esc(c.head)}</th>`).join('')}
+      ${d.open ? `<th style="text-align:right">${esc(x.qty)}</th>` : ''}</tr></thead>`;
     return `<article class="var${sw ? '' : ' nosw'}">
       <div class="photo">${photo}</div>${sw}
       <div class="body">
@@ -254,7 +273,7 @@
         ${p.subtitle.length ? `<div class="sub">${p.subtitle.map((s) => `${esc(s.label)}: ${esc(s.value)}`).join(' · ')}</div>` : ''}
         ${p.badges.length ? `<div class="badges">${p.badges.map((b) => `<span class="badge" style="background:${esc(b.background)};color:${esc(b.ink)}">${esc(b.label)}</span>`).join('')}</div>` : ''}
         ${p.note ? `<p class="note">${esc(p.note)}</p>` : ''}
-        <table class="specs">${head}<tbody>${p.lines.map((l) => rowHtml(l, d.open)).join('')}</tbody></table>
+        <table class="specs">${head}<tbody>${p.lines.map((l) => rowHtml(l, d.open, cols)).join('')}</tbody></table>
         ${more ? `<a class="more" href="${esc(more)}" target="_blank" rel="noopener">${esc(P('more_about', { name: p.item_name }))}</a>` : ''}
       </div></article>`;
   }

@@ -6,13 +6,31 @@ import Icon from './Icon';
 // Debounced combobox over Frappe's whitelisted link search. Used for event
 // participants, task references, and record pickers — and reused by the WhatsApp
 // section for contact lookup, so keep it generic (no CRM-specific assumptions).
+// Rows lead with the record's title (e.g. an Item's name) when the doctype has
+// one, the code underneath — numeric item codes are hard to pick from.
 export default function LinkSearch({
-  doctype, value, onChange, placeholder = 'Search…', className, disabled, filters,
+  doctype, value, onChange, placeholder = 'Search…', className, disabled, filters, titleFromDescription,
 }) {
+  // A site that doesn't send titles in link search still lists the name first
+  // in the description ("Solidago Carzan Glory, Flowers"): with
+  // titleFromDescription, that first part stands in as the title.
+  const titleOf = (r) => {
+    if (r?.label && r.label !== r.value) return r.label;
+    if (!titleFromDescription) return '';
+    const first = (r?.description || '').split(',')[0].trim();
+    return first && first !== r.value ? first : '';
+  };
+  const subOf = (r) => {
+    const title = titleOf(r);
+    if (!title) return r.description;
+    const rest = (r.description || '').split(',').map((x) => x.trim()).filter((x) => x && x !== r.value && x !== title);
+    return [r.value, ...rest].join(' · ');
+  };
   const [q, setQ] = useState('');
   const [rows, setRows] = useState([]);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
+  const [picked, setPicked] = useState(null);
   const box = useRef(null);
 
   useEffect(() => {
@@ -40,7 +58,9 @@ export default function LinkSearch({
   }, [q, doctype, open, filters]);
 
   function pick(r) {
-    onChange?.(r.value, r);
+    const row = { ...r, title: titleOf(r) || r.value };
+    setPicked(row);
+    onChange?.(r.value, row);
     setQ('');
     setOpen(false);
   }
@@ -59,7 +79,7 @@ export default function LinkSearch({
         <Icon name="search" className="text-[15px] text-ink-mute shrink-0" />
         <input
           disabled={disabled || !doctype}
-          value={open ? q : (value || '')}
+          value={open ? q : (value ? (picked?.value === value && picked.title) || value : '')}
           onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKey}
@@ -82,8 +102,10 @@ export default function LinkSearch({
               onClick={() => pick(r)}
               className={cn('w-full text-left px-3 py-2 text-[13px]', i === hi && 'bg-hover')}
             >
-              <div className="text-ink truncate">{r.value}</div>
-              {r.description && <div className="text-[11px] text-ink-mute truncate">{r.description}</div>}
+              <div className="text-ink truncate">{titleOf(r) || r.value}</div>
+              {(titleOf(r) || r.description) && (
+                <div className="text-[11px] text-ink-mute truncate">{subOf(r)}</div>
+              )}
             </button>
           ))}
         </div>

@@ -29,8 +29,10 @@ const WORDING = [['unit_label', 'Unit (priced per)'], ['pack_label', 'Pack'], ['
   ['qty_label', 'Quantity column'], ['cta_label', 'Send button']];
 // Page text: every fixed phrase on the buyer page, labelled by where it shows.
 const PAGE_TEXT_LABELS = {
-  mixes_heading: 'Mixes heading', mix_add: 'Mix button', mix_added: 'Mix button, once added', pack_heading: 'Pack column heading',
-  per_pack: 'Pack size ({count}, {pack})', more_about: 'More link ({name})', item_one: 'item (one)', item_many: 'items (many)',
+  mixes_heading: 'Mixes heading', mix_add: 'Mix button', mix_added: 'Mix button, once added',
+  box_heading: 'Box column heading', colour_heading: 'Colour column heading', packrate_heading: 'Packrate column heading',
+  weight_heading: 'Weight column heading', box_size_heading: 'Box size column heading', vol_weight_heading: 'Volumetric weight column heading',
+  chargeable: 'Note on a weight that is volumetric', more_about: 'More link ({name})', item_one: 'item (one)', item_many: 'items (many)',
   line_one: 'line (one)', line_many: 'lines (many)', prices_in: 'Cover: currencies ({currencies})', valid_range: 'Cover: valid from–to ({from}, {to})',
   valid_until: 'Cover: valid until ({to})', estimate_prefix: 'Estimate prefix', bar_empty: 'Bar, nothing picked yet',
   form_title: 'Form title', form_title_personal: 'Form title on a personal link', form_hint: 'Form hint',

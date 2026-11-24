@@ -13,6 +13,10 @@ wording.
   lines (user's decision).
 * Badges, the note and Badge/Subtitle specs belong to the product and repeat
   on every copy of its card; Column specs belong to the line.
+* A line whose box type is a sized CRM Box Type also shows the box size and
+  its volumetric weight, and its weight is the chargeable one — the larger of
+  the line's actual weight and the box's volumetric weight (user's decision,
+  2026-11-24: air freight bills on it).
 * `estimate` is the bar's figure, split by frequency; catalogue.js carries a
   port of it that must stay in step.
 """
@@ -34,7 +38,7 @@ BLOCKS = ("letter", "mixes", "products")
 # {from} {to} {count} are filled by the page.
 PAGE_TEXT = {
     "mixes_heading": "Mixes we like this season", "mix_add": "Add this mix", "mix_added": "Added",
-    "pack_heading": "Pack", "per_pack": "{count} per {pack}", "more_about": "More about {name}",
+    "more_about": "More about {name}",
     "item_one": "item", "item_many": "items", "line_one": "line", "line_many": "lines",
     "prices_in": "prices in {currencies}", "valid_range": "valid {from} – {to}", "valid_until": "valid until {to}",
     "estimate_prefix": "about", "bar_empty": "Enter {packs} on the lines you want",
@@ -47,6 +51,8 @@ PAGE_TEXT = {
     "unavailable_title": "This offer isn't available",
     "unavailable_withdrawn": "It may have been withdrawn. Please ask whoever sent you the link.",
     "empty": "Nothing in this offer yet.",
+    "box_heading": "Box", "colour_heading": "Colour", "packrate_heading": "Packrate", "weight_heading": "Weight",
+    "box_size_heading": "Box size", "vol_weight_heading": "Vol. weight", "chargeable": "chargeable",
 }
 SECTIONS = ("cover", "letter", "tabs", "mixes", "badges", "notes", "estimate", "codes", "weight", "more_info")
 _DEFAULTS = next(s for s in STARTERS if s["template_name"] == DEFAULT_TEMPLATE)
@@ -139,6 +145,10 @@ def _theme(doc, template, company_logo):
     }
 
 
+def _dim(v):
+    return f"{flt(v):g}"
+
+
 def _image_url(url):
     """A site file or an http(s) URL; anything else (javascript:, data:) is dropped."""
     url = (url or "").strip()
@@ -163,6 +173,9 @@ def build_display(doc, template, preview=False):
         fields=["name", "item_name", "image", "description", "item_group"])}
     products = {p.item: p for p in doc.get("products") or []}
     company = frappe.db.get_value("Company", doc.company, ["company_name", "company_logo"], as_dict=True) or {}
+    boxes = {b.name: b for b in frappe.get_all(
+        "CRM Box Type", filters={"name": ["in", list({l.box_type for l in doc.lines if l.box_type}) or [""]]},
+        fields=["name", "length_cm", "width_cm", "height_cm", "volumetric_weight"])}
 
     # Spec values may sit on the line or the product (a spec whose display kind
     # changed keeps its values where they were); product first, then any line.
@@ -190,6 +203,15 @@ def build_display(doc, template, preview=False):
                              if s["display"] == "Subtitle" and pspecs.get(s["key"]) not in (None, "")],
                 "lines": []}
 
+    def weights(line):
+        box = boxes.get(line.box_type)
+        vol = flt(box.volumetric_weight) if box else 0
+        actual = flt(line.weight)
+        size = (f"{_dim(box.length_cm)} × {_dim(box.width_cm)} × {_dim(box.height_cm)} cm"
+                if box and box.length_cm and box.width_cm and box.height_cm else None)
+        return {"weight": max(actual, vol) or None, "weight_actual": actual or None, "vol_weight": vol or None,
+                "chargeable": bool(vol and vol > actual), "box_size": size}
+
     groups, line_group = {}, {}
     for line in doc.lines:
         it = items.get(line.item) or frappe._dict()
@@ -206,7 +228,7 @@ def build_display(doc, template, preview=False):
         cards[line.item]["lines"].append({
             "line": line.name, "grade": line.grade, "box_type": line.box_type, "color": line.color,
             "pack_qty": line.pack_qty, "bunch": line.bunch if (template.get("bunch_label") or "") else None,
-            "weight": line.weight if sections["weight"] else None,
+            **(weights(line) if sections["weight"] else {"weight": None}),
             "vbn": line.vbn if sections["codes"] else None,
             "info_url": line.info_url if sections["more_info"] else None, "group": key,
             "specs": {s["key"]: lspecs[s["key"]] for s in specs

@@ -166,3 +166,83 @@ class TestSpecImport(FrappeTestCase):
     def test_without_spec_headers_unchanged(self):
         lines = I.parse_offer_sheet(sample_sheet(), ["USD"])["lines"]
         self.assertNotIn("specs", lines[0])
+
+
+# Marginpar's proposed flat sheet (2026-11): one header row, one row per line.
+FLAT_HEAD = ["Box Type", "Crop Name", "VBN Code", "Color", "Length", "Spec", "Bunching", "Packrate", "Price USD",
+             "Weight (KG)", "Website link", "Box dimension", "Volumetric weight"]
+FLAT_ROWS = [
+    [None, "Solidago Carzan Glory", 110402, "Yellow", "70cm", "30gram", 25, 300, "$0.19", 12, None,
+     "100 x 33 x 20", 11],
+    [None, "Eryngium Supernova", 15693, "Blue", "50cm", "A3", 10, 320, 0.20, 12.3, None, None, None],
+    [None, "Agapanthus Gletsjer", 114199, "White", "60cm", None, 25, 300, 0.15, 11,
+     "https://www.marginpar.com/flowers/agapanthus-gletsjer", None, None],
+    [None, None, None, None, None, None, None, None, None, None, None, None, None],
+]
+
+
+def flat_sheet(head=FLAT_HEAD, rows=FLAT_ROWS, title="Catalogue"):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = title
+    ws.append([])
+    ws.append([None] + head)  # starts in B2, like a pasted table
+    for r in rows:
+        ws.append([None] + r)
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+class TestFlatSheet(FrappeTestCase):
+    def tearDown(self):
+        frappe.db.rollback()
+
+    def test_reads_one_line_per_row(self):
+        lines = I.parse_offer_sheet(flat_sheet(), ["USD"])["lines"]
+        self.assertEqual([l["product"] for l in lines],
+                         ["Solidago Carzan Glory", "Eryngium Supernova", "Agapanthus Gletsjer"])
+        sol = lines[0]
+        self.assertEqual((sol["vbn"], sol["color"], sol["grade"], sol["bunch"], sol["pack_qty"], sol["weight"]),
+                         ("110402", "Yellow", "70cm", "25", 300, 12))
+        self.assertEqual(sol["prices"], {"USD": {"price": 0.19}})  # "$0.19" text reads as a number
+        self.assertEqual(sol["box_type"], "Standard")  # blank box type
+        self.assertEqual(sol["box_dims"], (100, 33, 20))
+        self.assertIsNone(lines[1]["box_dims"])
+        self.assertEqual(lines[2]["info_url"], "https://www.marginpar.com/flowers/agapanthus-gletsjer")
+
+    def test_spec_column_by_header(self):
+        lines = I.parse_offer_sheet(flat_sheet(), ["USD"], spec_headers={"spec": ["Spec"]})["lines"]
+        self.assertEqual([l["specs"] for l in lines], [{"spec": "30gram"}, {"spec": "A3"}, {}])
+
+    def test_currency_from_price_header_and_not_wanted(self):
+        with self.assertRaises(frappe.ValidationError):
+            I.parse_offer_sheet(flat_sheet(), ["EUR"])  # a USD-only flat sheet has nothing in EUR
+
+    def test_named_box_type_kept(self):
+        rows = [["1/8 box"] + FLAT_ROWS[0][1:]]
+        lines = I.parse_offer_sheet(flat_sheet(rows=rows), ["USD"])["lines"]
+        self.assertEqual(lines[0]["box_type"], "1/8 box")
+
+    def test_box_types_created_once_never_overwritten(self):
+        name = "Flat test box"
+        rows = [{"box_type": name, "box_dims": (100, 33, 20)}, {"box_type": name, "box_dims": (1, 1, 1)}]
+        out = I.ensure_box_types(rows)
+        self.assertEqual(out, [{"name": name, "created": 1}])
+        bt = frappe.get_doc("CRM Box Type", name)
+        self.assertEqual((bt.length_cm, bt.width_cm, bt.height_cm, bt.volumetric_weight), (100, 33, 20, 11))
+        self.assertNotIn("box_dims", rows[0])
+        self.assertEqual(I.ensure_box_types([{"box_type": name, "box_dims": (50, 50, 50)}]), [])
+        self.assertEqual(frappe.db.get_value("CRM Box Type", name, "length_cm"), 100)
+
+    def test_old_layout_still_wins_when_no_flat_header(self):
+        lines = I.parse_offer_sheet(sample_sheet(), ["USD"])["lines"]
+        self.assertEqual(len(lines), 6)
+
+    def test_vbn_matches_item_code(self):
+        group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
+        code = frappe.get_doc({"doctype": "Item", "item_code": "9911402", "item_name": "Some Other Name TEST",
+                               "item_group": group, "stock_uom": "Nos",
+                               "is_stock_item": 0}).insert(ignore_permissions=True).name
+        out = I.match_items([{"product": "Solidago Nowhere TEST", "vbn": "9911402"}])
+        self.assertEqual((out[0]["item"], out[0]["match"]), (code, "vbn"))

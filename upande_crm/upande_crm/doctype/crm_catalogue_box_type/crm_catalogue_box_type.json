@@ -1,0 +1,56 @@
+{
+ "actions": [],
+ "creation": "2026-11-26 12:00:00.000000",
+ "modified": "2026-11-26 12:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Upande CRM",
+ "states": [],
+ "field_order": [
+  "box_name",
+  "length_cm",
+  "width_cm",
+  "height_cm",
+  "volumetric_weight"
+ ],
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": [],
+ "name": "CRM Catalogue Box Type",
+ "fields": [
+  {
+   "fieldname": "box_name",
+   "fieldtype": "Data",
+   "label": "Box type",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "length_cm",
+   "fieldtype": "Float",
+   "label": "Length (cm)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "width_cm",
+   "fieldtype": "Float",
+   "label": "Width (cm)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "height_cm",
+   "fieldtype": "Float",
+   "label": "Height (cm)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "volumetric_weight",
+   "fieldtype": "Float",
+   "label": "Volumetric weight (kg)",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ]
+}

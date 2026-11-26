@@ -36,7 +36,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from upande_crm.upande_crm.doctype.crm_box_type.crm_box_type import parse_dims
+from upande_crm.catalogue_setup import parse_dims
 from upande_crm.upande_crm.doctype.crm_catalogue.crm_catalogue import round_price
 
 from upande_crm.api.crm import _guard

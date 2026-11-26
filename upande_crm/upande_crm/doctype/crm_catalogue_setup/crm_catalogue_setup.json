@@ -1,0 +1,94 @@
+{
+ "actions": [],
+ "creation": "2026-11-26 12:00:00.000000",
+ "modified": "2026-11-26 12:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Upande CRM",
+ "states": [],
+ "field_order": [
+  "boxes_section",
+  "box_types",
+  "lists_section",
+  "lengths",
+  "column_break_lists",
+  "bunching",
+  "pack_section",
+  "pack_rates"
+ ],
+ "issingle": 1,
+ "name": "CRM Catalogue Setup",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "boxes_section",
+   "fieldtype": "Section Break",
+   "label": "Box types"
+  },
+  {
+   "fieldname": "box_types",
+   "fieldtype": "Table",
+   "label": "Box types",
+   "options": "CRM Catalogue Box Type"
+  },
+  {
+   "fieldname": "lists_section",
+   "fieldtype": "Section Break",
+   "label": "Lengths and bunching"
+  },
+  {
+   "fieldname": "lengths",
+   "fieldtype": "Table",
+   "label": "Lengths",
+   "options": "CRM Catalogue Length"
+  },
+  {
+   "fieldname": "column_break_lists",
+   "fieldtype": "Column Break",
+   "label": null
+  },
+  {
+   "fieldname": "bunching",
+   "fieldtype": "Table",
+   "label": "Bunching",
+   "options": "CRM Catalogue Bunching"
+  },
+  {
+   "fieldname": "pack_section",
+   "fieldtype": "Section Break",
+   "label": "Pack rates"
+  },
+  {
+   "fieldname": "pack_rates",
+   "fieldtype": "Table",
+   "label": "Pack rates",
+   "options": "CRM Catalogue Pack Rate"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1
+  }
+ ]
+}

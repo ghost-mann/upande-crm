@@ -8,7 +8,7 @@ import { LABEL } from '../../components/DialogShell';
 import ShareDialog from './ShareDialog';
 import {
   catalogueGetApi, catalogueSaveApi, catalogueStatusApi, catalogueDuplicateApi, catalogueImportApi,
-  uploadPrivate, uploadPublic, copyText, templatesApi, templateGetApi, boxTypesApi, CATALOGUE_TONE,
+  uploadPrivate, uploadPublic, copyText, templatesApi, templateGetApi, catalogueSetupApi, CATALOGUE_TONE,
 } from '@/lib/catalogues';
 
 // One catalogue: its header, its lines grouped by item, the offer-sheet import,
@@ -16,7 +16,7 @@ import {
 const INPUT = 'h-8 w-full rounded-md border border-input bg-transparent px-2 text-[13px] outline-none focus:ring-1 focus:ring-ring';
 const NUM = `${INPUT} text-right tabular-nums`;
 const AREA = 'w-full rounded-md border border-input bg-transparent px-2 py-1.5 text-[13px] outline-none focus:ring-1 focus:ring-ring h-28';
-const W = { grade: 'min-w-[84px]', box: 'min-w-[96px]', colour: 'min-w-[84px]', pack: 'min-w-[72px]', bunch: 'min-w-[64px]', weight: 'min-w-[72px]', price: 'min-w-[84px]', url: 'min-w-[180px]' };
+const W = { grade: 'min-w-[84px]', box: 'min-w-[136px]', colour: 'min-w-[84px]', pack: 'min-w-[72px]', bunch: 'min-w-[64px]', weight: 'min-w-[72px]', price: 'min-w-[84px]', url: 'min-w-[180px]' };
 
 const blank = () => ({ title: '', currencies: 'USD', status: 'Draft', volume_tier_qty: '', terms: '', lines: [],
   template: 'Flowers almanac', products: [], mixes: [] });
@@ -54,6 +54,19 @@ function PriceInput({ value, onChange, className, disabled }) {
   );
 }
 
+// A strict dropdown over a Catalogue setup list. A saved value that is no
+// longer in the list stays visible, marked, so nothing silently blanks.
+function SetupSelect({ value, options, onChange, disabled, className }) {
+  const v = value || '';
+  return (
+    <select className={`${INPUT} ${className || ''}`} disabled={disabled} value={v} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">—</option>
+      {v && !options.includes(v) && <option value={v}>{v} (not in setup)</option>}
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+}
+
 export default function CatalogueEditor({ name, onBack, onOpen }) {
   const [doc, setDoc] = useState(name ? null : blank());
   const [url, setUrl] = useState('');
@@ -80,9 +93,13 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
     if (name) catalogueGetApi(name).then(take).catch((e) => setErr(e.message || 'Could not load'));
   }, [name]);
   useEffect(() => { templatesApi().then((d) => setTemplates(d.rows)).catch(() => setTemplates([])); }, []);
-  const [boxTypes, setBoxTypes] = useState([]);
-  useEffect(() => { boxTypesApi().then((r) => setBoxTypes(Array.isArray(r) ? r : [])).catch(() => setBoxTypes([])); }, []);
+  // Catalogue setup: the Box / Length / Bunching choices and the pack rates.
+  const [setup, setSetup] = useState({ boxes: [], lengths: [], bunching: [], pack_rates: [] });
+  const loadSetup = () => catalogueSetupApi().then((s) => s && setSetup(s)).catch(() => {});
+  useEffect(() => { loadSetup(); }, []);
+  const boxTypes = setup.boxes;
   const boxOf = (n) => boxTypes.find((b) => b.name === n);
+  const packRate = (item, length, box) => setup.pack_rates.find((p) => p.item === item && p.length === length && p.box_type === box)?.pack_qty;
   useEffect(() => {
     if (doc?.template) templateGetApi(doc.template).then((d) => setTpl(d.template)).catch(() => setTpl(null));
   }, [doc?.template]);
@@ -117,6 +134,13 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
 
   const set = (patch) => { setDoc((d) => ({ ...d, ...patch })); setDirty(true); };
   const setLine = (i, patch) => set({ lines: doc.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) });
+  // Changing box or length fills Packrate from Catalogue setup when a rate
+  // exists; a typed Packrate stays until one of those changes.
+  const setKey = (i, patch) => {
+    const l = { ...doc.lines[i], ...patch };
+    const rate = packRate(l.item, l.grade, l.box_type);
+    setLine(i, rate != null ? { ...patch, pack_qty: rate } : patch);
+  };
   const setPrice = (i, cur, field, v) => {
     const prices = { ...(doc.lines[i].prices || {}) };
     const entry = { ...(prices[cur] || {}) };
@@ -127,7 +151,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
   const removeLine = (i) => set({ lines: doc.lines.filter((_, n) => n !== i) });
   const addLine = (item, row) => {
     if (!item) return;
-    set({ lines: [...doc.lines, { _k: key(), item, item_name: row?.title || item, box_type: 'Standard', prices: {} }] });
+    set({ lines: [...doc.lines, { _k: key(), item, item_name: row?.title || item, box_type: boxTypes[0]?.name || '', prices: {} }] });
   };
 
   async function save() {
@@ -175,8 +199,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
       });
       set({ lines, products: prods, ...(res.terms && !doc.terms ? { terms: res.terms } : {}) });
       setUnmatched(res.unmatched.map((u) => ({ ...u, _k: key() })));
-      const sized = (res.box_types || []).map((b) => b.name);
-      if (sized.length) boxTypesApi().then((r) => setBoxTypes(Array.isArray(r) ? r : [])).catch(() => {});
+      if ((res.box_types || []).length) loadSetup();
       setNote(`Imported ${fmt(lines.length)} lines${res.unmatched.length ? ` · ${res.unmatched.length} need an item` : ''}${
         sized.length ? ` · box size set for ${sized.join(', ')}` : ''} — review, then Save.`);
     } catch (e) { setErr(e.message); } finally { setImporting(false); if (file.current) file.current.value = ''; }
@@ -304,9 +327,9 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
                   const l = doc.lines[i];
                   return (
                     <tr key={l._k}>
-                      <td><input className={`${INPUT} ${W.box}`} list="crm-box-types" disabled={!editable} value={l.box_type || ''} onChange={(e) => setLine(i, { box_type: e.target.value })} /></td>
+                      <td><SetupSelect className={W.box} disabled={!editable} value={l.box_type} options={boxTypes.map((b) => b.name)} onChange={(v) => setKey(i, { box_type: v })} /></td>
                       <td><input className={`${INPUT} ${W.colour}`} disabled={!editable} value={l.color || ''} onChange={(e) => setLine(i, { color: e.target.value })} /></td>
-                      <td><input className={`${INPUT} ${W.grade}`} disabled={!editable} value={l.grade || ''} onChange={(e) => setLine(i, { grade: e.target.value })} /></td>
+                      <td><SetupSelect className={W.grade} disabled={!editable} value={l.grade} options={setup.lengths} onChange={(v) => setKey(i, { grade: v })} /></td>
                       <td>{colourGroups.length ? (
                         <select className={`${INPUT} min-w-[120px]`} disabled={!editable} value={l.colour_group || ''} onChange={(e) => setLine(i, { colour_group: e.target.value || null })}>
                           <option value="">{l.group ? `Auto: ${l.group}` : 'Auto'}</option>
@@ -316,7 +339,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
                         <td key={c.key}><input className={`${INPUT} min-w-[90px]`} disabled={!editable} value={l.specs?.[c.key] ?? ''}
                           onChange={(e) => setLine(i, { specs: { ...(l.specs || {}), [c.key]: e.target.value } })} /></td>
                       ))}
-                      <td><input className={`${INPUT} ${W.bunch}`} disabled={!editable} value={l.bunch || ''} onChange={(e) => setLine(i, { bunch: e.target.value })} /></td>
+                      <td><SetupSelect className={W.bunch} disabled={!editable} value={l.bunch} options={setup.bunching} onChange={(v) => setLine(i, { bunch: v })} /></td>
                       <td><input className={`${NUM} ${W.pack}`} disabled={!editable} type="number" value={l.pack_qty ?? ''} onChange={(e) => setLine(i, { pack_qty: e.target.value === '' ? null : Number(e.target.value) })} /></td>
                       {currencies.map((c) => [
                         <td key={`${c}p`}><PriceInput className={`${NUM} ${W.price}`} disabled={!editable} value={l.prices?.[c]?.price} onChange={(v) => setPrice(i, c, 'price', v)} /></td>,
@@ -341,7 +364,6 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
               )}
             </tbody>
           </table>
-          <datalist id="crm-box-types">{boxTypes.map((b) => <option key={b.name} value={b.name} />)}</datalist>
         </div>
       </Card>
 

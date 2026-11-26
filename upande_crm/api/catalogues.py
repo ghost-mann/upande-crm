@@ -19,6 +19,7 @@ from frappe.query_builder.functions import Count
 from frappe.utils import cint, flt, get_url
 
 from upande_crm.api.crm import _guard, _has
+from upande_crm.catalogue_setup import SETUP, get_setup, normalise_box, normalise_bunch, normalise_length
 from upande_crm.modules import requires_module
 
 DOCTYPE = "CRM Catalogue"
@@ -180,6 +181,7 @@ def crm_catalogue_save(catalogue=None):
         rows = []
         for line in payload.get("lines") or []:
             values = {k: line.get(k) for k in LINE_FIELDS if k in line}
+            values.update(_setup_values(values))
             if isinstance(values.get("prices"), dict):
                 values["prices"] = json.dumps(values["prices"])
             row = existing.pop(line.get("name"), None)
@@ -194,6 +196,7 @@ def crm_catalogue_save(catalogue=None):
             elif not isinstance(row, dict) and isinstance(row.get("specs"), dict):
                 row.specs = json.dumps(row.specs)
         doc.set("lines", rows)
+        _check_setup_values(doc.lines)
     if "products" in payload:
         # Merged by item: the controller keeps one row per item in the lines.
         given = {p.get("item"): p for p in payload.get("products") or [] if isinstance(p, dict)}
@@ -213,6 +216,59 @@ def crm_catalogue_save(catalogue=None):
     # Ownership is enforced above; DocPerms for the CRM roles vary by site.
     doc.save(ignore_permissions=True) if name else doc.insert(ignore_permissions=True)
     return {"catalogue": _serialise(doc), "public_url": catalogue_url(doc.public_token)}
+
+
+SETUP_FIELDS = (("box_type", "boxes", "Box type"), ("grade", "lengths", "Length"), ("bunch", "bunching", "Bunching"))
+
+
+def _setup_values(values):
+    """Box type, length and bunching written the Catalogue setup way."""
+    norm = {"box_type": normalise_box, "grade": normalise_length, "bunch": normalise_bunch}
+    return {k: (fn(values[k]) or None) for k, fn in norm.items() if k in values}
+
+
+def _check_setup_values(lines):
+    """Every box type, length and bunching on a line saved through the CRM must
+    be in Catalogue setup (user's decision: strict lists). Blank is allowed."""
+    setup = get_setup()
+    allowed = {"boxes": {b["name"] for b in setup["boxes"]}, "lengths": set(setup["lengths"]),
+               "bunching": set(setup["bunching"])}
+    for i, line in enumerate(lines, 1):
+        for field, key, label in SETUP_FIELDS:
+            v = line.get(field)
+            if v and v not in allowed[key]:
+                frappe.throw(_("Line {0} ({1}): {2} \"{3}\" is not in Catalogue setup — add it in Settings → "
+                               "Catalogue setup or pick another.").format(
+                    i, line.get("item_name") or frappe.db.get_value("Item", line.get("item"), "item_name")
+                    or line.get("item"), _(label), v))
+
+
+@frappe.whitelist()
+@requires_module("cat")
+def crm_catalogue_setup_get():
+    """Box types, lengths, bunching and pack rates for the catalogue editor."""
+    _guard()
+    return get_setup()
+
+
+@frappe.whitelist(methods=["POST"])
+@requires_module("cat")
+def crm_catalogue_setup_save(setup):
+    """Replace Catalogue setup's four tables (CRM managers only)."""
+    _guard()
+    if not is_manager():
+        frappe.throw(_("Only a CRM manager can change Catalogue setup"), frappe.PermissionError)
+    data = json.loads(setup) if isinstance(setup, str) else (setup or {})
+    doc = frappe.get_single(SETUP)
+    doc.set("box_types", [{"box_name": b.get("name") or b.get("box_name"), "length_cm": flt(b.get("length_cm")),
+                           "width_cm": flt(b.get("width_cm")), "height_cm": flt(b.get("height_cm"))}
+                          for b in data.get("boxes") or [] if (b.get("name") or b.get("box_name") or "").strip()])
+    doc.set("lengths", [{"length": v} for v in data.get("lengths") or [] if str(v or "").strip()])
+    doc.set("bunching", [{"bunch": str(v)} for v in data.get("bunching") or [] if str(v or "").strip()])
+    doc.set("pack_rates", [{k: p.get(k) for k in ("item", "length", "box_type", "pack_qty")}
+                           for p in data.get("pack_rates") or [] if p.get("item")])
+    doc.save(ignore_permissions=True)
+    return get_setup()
 
 
 def _set_product(row, p):

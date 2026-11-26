@@ -53,7 +53,7 @@ class TestCatalogues(FrappeTestCase):
         got = C.crm_catalogue_get(name)
         line = got["catalogue"]["lines"][0]
         self.assertEqual(line["prices"], {"USD": {"price": 0.23, "tier": 0.22}, "EUR": {"price": 0.2}})
-        self.assertEqual(line["grade"], "60 cm")
+        self.assertEqual(line["grade"], "60cm")  # saved the Catalogue setup way
         self.assertTrue(got["public_url"].endswith("/catalogue/" + got["catalogue"]["public_token"]))
 
     def test_save_replaces_lines(self):
@@ -154,3 +154,63 @@ class TestDeskPermissions(FrappeTestCase):
         frappe.set_user(SALES)
         doc = frappe.new_doc("CRM Catalogue")
         self.assertTrue(frappe.has_permission("CRM Catalogue", "create", doc))
+
+
+class TestSetupValues(FrappeTestCase):
+    """Lines saved through the CRM must use Catalogue setup values
+    (docs/superpowers/specs/2026-11-26-crm-catalogue-setup-design.md)."""
+
+    def setUp(self):
+        frappe.set_user("Administrator")
+        from upande_crm.catalogue_setup import ensure_setup
+
+        ensure_setup()
+
+    def tearDown(self):
+        frappe.set_user("Administrator")
+        frappe.db.rollback()
+
+    def _line(self, **kw):
+        return [{"item": _item(), "grade": "60cm", "box_type": "Standard Box", "bunch": "25",
+                 "prices": {"USD": {"price": 0.2}}, **kw}]
+
+    def test_save_rejects_unknown_length(self):
+        with self.assertRaises(frappe.ValidationError) as e:
+            C.crm_catalogue_save(payload(lines=self._line(grade="57 cm")))
+        self.assertIn("57cm", str(e.exception))
+        self.assertIn("Catalogue setup", str(e.exception))
+
+    def test_save_rejects_unknown_box(self):
+        with self.assertRaises(frappe.ValidationError):
+            C.crm_catalogue_save(payload(lines=self._line(box_type="Shoe box")))
+
+    def test_save_accepts_and_normalises_setup_values(self):
+        out = C.crm_catalogue_save(payload(lines=self._line(grade="60 cm", box_type="Standard", bunch="x25")))
+        line = out["catalogue"]["lines"][0]
+        self.assertEqual((line["grade"], line["box_type"], line["bunch"]), ("60cm", "Standard Box", "25"))
+
+    def test_blank_values_allowed(self):
+        out = C.crm_catalogue_save(payload(lines=self._line(grade="", bunch="")))
+        self.assertTrue(out["catalogue"]["name"])
+
+    def test_setup_get_shape(self):
+        sales_user()
+        frappe.set_user(SALES)
+        s = C.crm_catalogue_setup_get()
+        self.assertEqual(set(s), {"boxes", "lengths", "bunching", "pack_rates"})
+        self.assertIn("60cm", s["lengths"])
+
+    def test_setup_save_manager_only(self):
+        sales_user()
+        frappe.set_user(SALES)
+        with self.assertRaises(frappe.PermissionError):
+            C.crm_catalogue_setup_save(frappe.as_json(C.crm_catalogue_setup_get()))
+
+    def test_setup_save_replaces_tables(self):
+        s = C.crm_catalogue_setup_get()
+        s["lengths"] = s["lengths"] + ["57cm"]
+        s["pack_rates"] = [{"item": _item(), "length": "57cm", "box_type": "Standard Box", "pack_qty": 640}]
+        out = C.crm_catalogue_setup_save(frappe.as_json(s))
+        self.assertEqual(out["lengths"][-1], "57cm")
+        self.assertEqual(out["pack_rates"][0]["pack_qty"], 640)
+        self.assertEqual(len(out["boxes"]), len(s["boxes"]))

@@ -27,6 +27,8 @@ def _clear():
 class TestCatalogueSetup(FrappeTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
+        _clear()  # each test starts from the seeds; rolled back after
+        ensure_setup()
 
     def tearDown(self):
         frappe.db.rollback()
@@ -109,6 +111,7 @@ class TestSetupPatch(FrappeTestCase):
         frappe.set_user("Administrator")
         from upande_crm.tests.test_catalogue_model import make_catalogue
 
+        _clear()
         ensure_setup()
         self.doc = make_catalogue(lines=[
             {"item": _item(), "grade": "60 cm", "box_type": "Standard", "bunch": "x25", "pack_qty": 700,

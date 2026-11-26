@@ -232,7 +232,7 @@ class TestMixesSurvive(TemplateCase):
         out = C.crm_catalogue_save(frappe.as_json({**got, "lines": fresh}))["catalogue"]
         ref = out["mixes"][0]["items"][0]["line"]
         self.assertIn(ref, [l["name"] for l in out["lines"]])
-        self.assertEqual(next(l for l in out["lines"] if l["name"] == ref)["grade"], "60 cm")
+        self.assertEqual(next(l for l in out["lines"] if l["name"] == ref)["grade"], "60cm")  # saved the Catalogue setup way
 
 
 class TestEditableValidation(TemplateCase):

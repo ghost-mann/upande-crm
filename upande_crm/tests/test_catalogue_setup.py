@@ -7,7 +7,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from upande_crm.catalogue_setup import (
-    SEED_LENGTHS, ensure_setup, get_setup, normalise_box, normalise_bunch, normalise_length, pack_rate,
+    SEED_LENGTHS, ensure_setup, line_key, get_setup, normalise_box, normalise_bunch, normalise_length, pack_rate,
 )
 
 SETUP = "CRM Catalogue Setup"
@@ -64,6 +64,11 @@ class TestCatalogueSetup(FrappeTestCase):
         self.assertEqual(normalise_bunch("x25"), "25")
         self.assertEqual(normalise_bunch("25"), "25")
         self.assertEqual(normalise_length(""), "")
+
+    def test_line_key_matches_old_spellings(self):
+        self.assertEqual(line_key("I1", "60 cm", "Standard"), line_key("I1", "60cm", "Standard Box"))
+        self.assertEqual(line_key("I1", "60", "1/8 box"), line_key("I1", "60cm", "1/8th Box"))
+        self.assertNotEqual(line_key("I1", "60cm", "Standard Box"), line_key("I1", "70cm", "Standard Box"))
 
     def test_pack_rate_lookup(self):
         ensure_setup()

@@ -100,6 +100,13 @@ def normalise_bunch(v):
     return m.group(1) if m else v
 
 
+def line_key(item, grade, box_type):
+    """(item, length, box) for matching a line across spellings — "60 cm" and
+    "60cm", "Standard" and "Standard Box" are the same line. No DB."""
+    box = _key(box_type)
+    return (item, _key(normalise_length(grade)), _key(BOX_ALIASES.get(box, box)))
+
+
 def pack_rate(item, length, box_type):
     for p in frappe.get_single(SETUP).pack_rates:
         if p.item == item and p.length == length and p.box_type == box_type:

@@ -22,6 +22,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, escape_html, flt, now_datetime, strip_html
 
 from upande_crm.api.whatsapp import _suffix
+from upande_crm.catalogue_setup import line_key
 
 DOCTYPE = "CRM Catalogue"
 LINK = "CRM Catalogue Link"
@@ -181,12 +182,12 @@ def _wanted_lines(doc, raw, currency):
     by_name = {l.name: l for l in doc.lines}
     # A page opened before the catalogue was re-saved may carry line names that
     # no longer exist; the same item, grade and box type is the same line.
-    by_key = {(l.item, l.grade or "", l.box_type or ""): l for l in doc.lines}
+    by_key = {line_key(l.item, l.grade, l.box_type): l for l in doc.lines}
     rows = []
     for p in picks if isinstance(picks, list) else []:
         if not isinstance(p, dict):
             frappe.throw(_("Malformed line"))
-        line = by_name.get(p.get("line")) or by_key.get((p.get("item"), p.get("grade") or "", p.get("box_type") or ""))
+        line = by_name.get(p.get("line")) or by_key.get(line_key(p.get("item"), p.get("grade"), p.get("box_type")))
         if not line:
             frappe.throw(_("That line is not in this catalogue."))
         qty = flt(p.get("qty"))

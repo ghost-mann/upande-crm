@@ -16,6 +16,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, getdate, nowdate
 
+from upande_crm.catalogue_setup import line_key
+
 
 class CRMCatalogue(Document):
     def before_insert(self):
@@ -74,17 +76,17 @@ class CRMCatalogue(Document):
             if not line.name:
                 line.name = frappe.generate_hash(length=10)
         by_name = {l.name: l for l in self.lines or []}
-        by_key = {(l.item, l.grade or "", l.box_type or ""): l for l in self.lines or []}
+        by_key = {line_key(l.item, l.grade, l.box_type): l for l in self.lines or []}
         for mix in self.get("mixes") or []:
             out = []
             for it in _json_list(mix.get("items")):
                 line = by_name.get(it.get("line"))
                 if not line:
-                    key = (it.get("item"), it.get("grade") or "", it.get("box_type") or "")
+                    key = line_key(it.get("item"), it.get("grade"), it.get("box_type"))
                     if not key[0] and it.get("line"):
                         old = frappe.db.get_value("CRM Catalogue Line", it["line"], ["item", "grade", "box_type"],
                                                   as_dict=True) or {}
-                        key = (old.get("item"), old.get("grade") or "", old.get("box_type") or "")
+                        key = line_key(old.get("item"), old.get("grade"), old.get("box_type"))
                     line = by_key.get(key)
                 if line:
                     out.append({"line": line.name, "boxes": max(flt(it.get("boxes")) or 1, 1), "item": line.item,

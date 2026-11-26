@@ -36,7 +36,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from upande_crm.catalogue_setup import SETUP, normalise_box, normalise_bunch, normalise_length, parse_dims
+from upande_crm.catalogue_setup import normalise_box, normalise_bunch, normalise_length, parse_dims
 from upande_crm.upande_crm.doctype.crm_catalogue.crm_catalogue import round_price
 
 from upande_crm.api.crm import _guard
@@ -354,7 +354,7 @@ def match_items(rows):
 @requires_module("cat")
 def crm_catalogue_import(file_url, currencies, catalogue=None, template=None):
     """Preview an uploaded offer sheet as catalogue lines. No catalogue is
-    changed; box types the sheet sizes are added to Catalogue setup (see ensure_box_types).
+    changed (box sizes in the sheet are ignored, see strip_box_dims).
 
     With a template (or a catalogue, whose template is used) the template's
     spec columns are read from the sheet headers named in `import_headers`:
@@ -372,7 +372,7 @@ def crm_catalogue_import(file_url, currencies, catalogue=None, template=None):
     headers = {s.key: [h.strip() for h in (s.import_headers or s.label).split(",") if h.strip()] for s in specs}
     out = parse_offer_sheet(f.get_content(), currencies, spec_headers=headers if template else None)
     rows = match_items(out["lines"])
-    box_types = ensure_box_types(rows)
+    strip_box_dims(rows)
     products = {}
     if template:
         product_keys = {s.key for s in specs if s.display != "Column"}
@@ -382,32 +382,14 @@ def crm_catalogue_import(file_url, currencies, catalogue=None, template=None):
             if r["item"]:
                 products.setdefault(r["item"], {}).update({k: v for k, v in found.items() if k in product_keys})
     return {"lines": [r for r in rows if r["item"]], "unmatched": [r for r in rows if not r["item"]],
-            "terms": out["terms"], "box_types": box_types,
+            "terms": out["terms"],
             "products": [{"item": k, "specs": v} for k, v in products.items() if v]}
 
 
-def ensure_box_types(rows):
-    """Add each box type the sheet sizes to Catalogue setup, or size a setup box
-    that has no dimensions yet; an already-sized box is never changed by an
-    import. Returns the box types the sheet sized: [{name, created}]."""
-    out, seen = [], set()
-    setup = frappe.get_single(SETUP)
-    boxes = {b.box_name: b for b in setup.box_types}
-    for r in rows:
-        dims, name = r.pop("box_dims", None), r.get("box_type")
-        if not dims or not name or name in seen:
-            continue
-        seen.add(name)
-        box = boxes.get(name)
-        if box and box.length_cm and box.width_cm and box.height_cm:
-            continue
-        if not box:
-            box = boxes[name] = setup.append("box_types", {"box_name": name})
-        box.length_cm, box.width_cm, box.height_cm = dims
-        out.append({"name": name, "created": 0 if box.name else 1})
-    if out:
-        setup.flags.ignore_permissions = True
-        setup.save()
+def strip_box_dims(rows):
+    """A sheet's Box dimension column is ignored: box types are Catalogue
+    setup's, unsized (user's decision 2026-11-26), and an import never adds or
+    sizes one. A box name not in the setup is caught when the catalogue is saved."""
     for r in rows:
         r.pop("box_dims", None)
-    return out
+    return rows

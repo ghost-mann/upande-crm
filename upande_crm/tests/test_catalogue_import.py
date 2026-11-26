@@ -225,24 +225,14 @@ class TestFlatSheet(FrappeTestCase):
         lines = I.parse_offer_sheet(flat_sheet(rows=rows), ["USD"])["lines"]
         self.assertEqual(lines[0]["box_type"], "1/8th Box")  # old name → setup name
 
-    def test_box_types_created_once_never_overwritten(self):
-        name = "Flat test box"
-        rows = [{"box_type": name, "box_dims": (100, 33, 20)}, {"box_type": name, "box_dims": (1, 1, 1)}]
-        out = I.ensure_box_types(rows)
-        self.assertEqual(out, [{"name": name, "created": 1}])
-        box = next(b for b in get_setup()["boxes"] if b["name"] == name)
-        self.assertEqual((box["length_cm"], box["width_cm"], box["height_cm"], box["volumetric_weight"]), (100, 33, 20, 11))
-        self.assertNotIn("box_dims", rows[0])
-        self.assertEqual(I.ensure_box_types([{"box_type": name, "box_dims": (50, 50, 50)}]), [])
-        box = next(b for b in get_setup()["boxes"] if b["name"] == name)
-        self.assertEqual(box["length_cm"], 100)
-
-    def test_unsized_setup_box_gets_sized(self):
-        ensure_setup()
-        out = I.ensure_box_types([{"box_type": "Upright Box", "box_dims": (80, 40, 30)}])
-        self.assertEqual(out, [{"name": "Upright Box", "created": 0}])
-        box = next(b for b in get_setup()["boxes"] if b["name"] == "Upright Box")
-        self.assertEqual(box["volumetric_weight"], 16)
+    def test_import_never_changes_box_types(self):
+        """Box types are Marginpar's four, unsized (user's decision 2026-11-26):
+        a sheet's Box dimension column and unknown box names change nothing."""
+        before = get_setup()["boxes"]
+        out = I.strip_box_dims([{"box_type": "Flat test box", "box_dims": (100, 33, 20)},
+                                           {"box_type": "Standard Box", "box_dims": (100, 33, 20)}])
+        self.assertEqual(get_setup()["boxes"], before)
+        self.assertNotIn("box_dims", out[0])
 
     def test_old_layout_still_wins_when_no_flat_header(self):
         lines = I.parse_offer_sheet(sample_sheet(), ["USD"])["lines"]

@@ -15,8 +15,10 @@ client) changes its boxes, lengths and pack rates without a developer.
 ## Goals
 
 - Settings → **Catalogue setup**: four editable tables, one Save.
-  - **Box types** — name, L × W × H (cm), volumetric weight (auto, L×W×H÷6000).
-    Seed: Standard Box (100 × 33 × 20), 1/8th Box, Upright Box, Cargolite Box.
+  - **Box types** — names only. Seed: Standard Box, 1/8th Box, Upright Box, Cargolite Box.
+    **No sizes** (user's decision after review, 2026-11-26): the editor's Box size / Vol.
+    weight columns are gone and an import ignores a sheet's Box dimension column and never
+    adds box types. (The dimension fields stay on the child doctype, unused.)
   - **Lengths** — ordered list. Seed: 35, 40, 45, 50, 55, 56, 60, 70, 80cm.
   - **Bunching** — ordered list. Seed: 1–30.
   - **Pack rates** — crop (Item) + length + box type → stems per box.

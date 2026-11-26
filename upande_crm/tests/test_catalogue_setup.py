@@ -41,9 +41,7 @@ class TestCatalogueSetup(FrappeTestCase):
         self.assertEqual(SEED_LENGTHS, ["35cm", "40cm", "45cm", "50cm", "55cm", "56cm", "60cm", "70cm", "80cm"])
         self.assertEqual(s["bunching"], [str(i) for i in range(1, 31)])
         self.assertEqual([b["name"] for b in s["boxes"]], ["Standard Box", "1/8th Box", "Upright Box", "Cargolite Box"])
-        std = s["boxes"][0]
-        self.assertEqual((std["length_cm"], std["width_cm"], std["height_cm"]), (100, 33, 20))
-        self.assertEqual(std["volumetric_weight"], 11.0)
+        self.assertFalse(any(b["length_cm"] or b["volumetric_weight"] for b in s["boxes"]))  # no sizes
 
     def test_ensure_setup_keeps_edits(self):
         _clear()

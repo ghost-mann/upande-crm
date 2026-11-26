@@ -98,7 +98,6 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
   const loadSetup = () => catalogueSetupApi().then((s) => s && setSetup(s)).catch(() => {});
   useEffect(() => { loadSetup(); }, []);
   const boxTypes = setup.boxes;
-  const boxOf = (n) => boxTypes.find((b) => b.name === n);
   const packRate = (item, length, box) => setup.pack_rates.find((p) => p.item === item && p.length === length && p.box_type === box)?.pack_qty;
   useEffect(() => {
     if (doc?.template) templateGetApi(doc.template).then((d) => setTpl(d.template)).catch(() => setTpl(null));
@@ -120,7 +119,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
   const lineSpecs = (tpl?.spec_columns || []).filter((c) => c.display === 'Column');
   const productSpecs = (tpl?.spec_columns || []).filter((c) => c.display !== 'Column');
   const colourGroups = tpl?.group_by === 'Colour' ? (tpl.colour_groups || []) : [];
-  const span = 11 + lineSpecs.length + currencies.length * 2;
+  const span = 9 + lineSpecs.length + currencies.length * 2;
   const products = doc.products || [];
   const productOf = (item) => products.find((p) => p.item === item) || { item, badges: [], note: '', specs: {} };
   const setProduct = (item, patch) => {
@@ -199,10 +198,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
       });
       set({ lines, products: prods, ...(res.terms && !doc.terms ? { terms: res.terms } : {}) });
       setUnmatched(res.unmatched.map((u) => ({ ...u, _k: key() })));
-      const sized = (res.box_types || []).map((b) => b.name);
-      if (sized.length) loadSetup();
-      setNote(`Imported ${fmt(lines.length)} lines${res.unmatched.length ? ` · ${res.unmatched.length} need an item` : ''}${
-        sized.length ? ` · box size set for ${sized.join(', ')}` : ''} — review, then Save.`);
+      setNote(`Imported ${fmt(lines.length)} lines${res.unmatched.length ? ` · ${res.unmatched.length} need an item` : ''} — review, then Save.`);
     } catch (e) { setErr(e.message); } finally { setImporting(false); if (file.current) file.current.value = ''; }
   }
 
@@ -317,7 +313,7 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
                 <th>Box</th><th>Colour</th><th>{tpl?.grade_label || 'Grade'}</th><th>Group</th>{lineSpecs.map((c) => <th key={c.key}>{c.label}</th>)}
                 <th>Bunch</th><th className="cell-num">Packrate</th>
                 {currencies.map((c) => <th key={c} className="cell-num" colSpan={2}>{c} price · tier</th>)}
-                <th className="cell-num">Weight</th><th>Info link</th><th>Box size</th><th className="cell-num">Vol. weight</th><th />
+                <th className="cell-num">Weight</th><th>Info link</th><th />
               </tr>
             </thead>
             <tbody>
@@ -348,14 +344,6 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
                       ])}
                       <td><input className={`${NUM} ${W.weight}`} disabled={!editable} type="number" value={l.weight ?? ''} onChange={(e) => setLine(i, { weight: e.target.value === '' ? null : Number(e.target.value) })} /></td>
                       <td><input className={`${INPUT} ${W.url}`} disabled={!editable} value={l.info_url || ''} onChange={(e) => setLine(i, { info_url: e.target.value })} /></td>
-                      {(() => {
-                        const b = boxOf(l.box_type);
-                        const sized = b && b.length_cm && b.width_cm && b.height_cm;
-                        return [
-                          <td key="bs" className="text-[12px] text-ink-mute whitespace-nowrap" title="Set on the box type">{sized ? `${b.length_cm} × ${b.width_cm} × ${b.height_cm} cm` : '—'}</td>,
-                          <td key="vw" className="cell-num text-[12px] text-ink-mute whitespace-nowrap">{sized ? `${Number(b.volumetric_weight).toFixed(2)} kg` : '—'}</td>,
-                        ];
-                      })()}
                       <td>{editable && <button type="button" className="text-ink-3 hover:text-bad" title="Remove line" onClick={() => removeLine(i)}><Icon name="close" className="text-[16px]" /></button>}</td>
                     </tr>
                   );

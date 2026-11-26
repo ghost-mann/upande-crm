@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store';
 import Icon from '../../components/Icon';
 import LinkSearch from '../../components/LinkSearch';
-import { catalogueSetupApi, catalogueSetupSaveApi, volumetric } from '../../lib/catalogues';
+import { catalogueSetupApi, catalogueSetupSaveApi } from '../../lib/catalogues';
 import { ListEditor } from './Lists';
 import { Panel, Row, SaveBar, SELECT } from './parts';
 
 // The client's own catalogue vocabulary (docs/superpowers/specs/
-// 2026-11-26-crm-catalogue-setup-design.md): box types with their sizes, the
+// 2026-11-26-crm-catalogue-setup-design.md): box types (no sizes), the
 // lengths and bunching the editor offers as dropdowns, and the pack rate for
 // each crop + length + box, which fills a line's Packrate. One Save.
 const INPUT = 'h-8 rounded-md border border-input bg-transparent px-2 text-[12.5px] outline-none focus:ring-1 focus:ring-ring';
@@ -54,7 +54,6 @@ export default function CatalogueSetup() {
   if (!d) return <div className="crm-empty">{form.err || 'Loading…'}</div>;
   const dis = form.disabled;
 
-  const setBox = (i, patch) => form.set({ boxes: d.boxes.map((b, n) => (n === i ? { ...b, ...patch } : b)) });
   const setRate = (i, patch) => form.set({ pack_rates: d.pack_rates.map((p, n) => (n === i ? { ...p, ...patch } : p)) });
   const addRate = (item, row) => {
     if (!item) return;
@@ -66,31 +65,11 @@ export default function CatalogueSetup() {
 
   return (
     <div>
-      <Panel title="Box types" sub="The boxes a catalogue line can ship in. Size a box to show its volumetric weight (L × W × H ÷ 6000) to buyers.">
-        <div className="tbl-wrap overflow-x-auto">
-          <table className="tbl">
-            <thead><tr><th>Box type</th><th className="cell-num">Length cm</th><th className="cell-num">Width cm</th>
-              <th className="cell-num">Height cm</th><th className="cell-num">Vol. weight</th><th /></tr></thead>
-            <tbody>
-              {d.boxes.map((b, i) => {
-                const vol = volumetric(b.length_cm, b.width_cm, b.height_cm);
-                return (
-                  <tr key={i}>
-                    <td><input className={`${INPUT} w-[180px]`} disabled={dis} value={b.name || ''} onChange={(e) => setBox(i, { name: e.target.value })} /></td>
-                    {['length_cm', 'width_cm', 'height_cm'].map((k) => (
-                      <td key={k}><input className={NUM} type="number" disabled={dis} value={b[k] || ''} onChange={(e) => setBox(i, { [k]: num(e.target.value) })} /></td>
-                    ))}
-                    <td className="cell-num text-[12px] text-ink-mute">{vol ? `${vol.toFixed(2)} kg` : '—'}</td>
-                    <td>{!dis && <button type="button" title="Remove box type" className="text-ink-3 hover:text-bad"
-                      onClick={() => form.set({ boxes: d.boxes.filter((_, n) => n !== i) })}><Icon name="close" className="text-[16px]" /></button>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {!dis && <button type="button" className="mt-2 h-8 px-3 rounded-md border border-hairline text-[12.5px] text-ink-2 hover:bg-hover"
-          onClick={() => form.set({ boxes: [...d.boxes, { name: '', length_cm: null, width_cm: null, height_cm: null }] })}>Add box type</button>}
+      <Panel title="Box types" sub="The boxes a catalogue line can ship in, in the order the editor's Box dropdown lists them">
+        <Row label="Box types" help="e.g. Standard Box, 1/8th Box.">
+          <ListEditor value={lines(boxNames)} disabled={dis} placeholder="Add a box type…"
+            onChange={(v) => form.set({ boxes: unlines(v).map((name) => d.boxes.find((b) => b.name === name) || { name }) })} />
+        </Row>
       </Panel>
 
       <Panel title="Lengths and bunching" sub="The choices in the catalogue editor's Length and Bunching dropdowns, in this order">

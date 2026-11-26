@@ -15,7 +15,7 @@ from frappe.utils import cint, flt
 
 SETUP = "CRM Catalogue Setup"
 SEED_BOXES = [
-    {"box_name": "Standard Box", "length_cm": 100, "width_cm": 33, "height_cm": 20},
+    {"box_name": "Standard Box"},  # Marginpar's four box types, no sizes (user's decision 2026-11-26)
     {"box_name": "1/8th Box"},
     {"box_name": "Upright Box"},
     {"box_name": "Cargolite Box"},

@@ -1,0 +1,131 @@
+{
+  "space_name": "Upande CRM User Guide",
+  "route": "upande-crm-guide",
+  "groups": [
+    {
+      "title": "Getting Started",
+      "pages": [
+        {
+          "title": "What Upande CRM Is",
+          "file": "getting-started/what-upande-crm-is.md"
+        },
+        {
+          "title": "Signing In and Access",
+          "file": "getting-started/signing-in-and-access.md"
+        },
+        {
+          "title": "Finding Your Way Around",
+          "file": "getting-started/finding-your-way-around.md"
+        }
+      ]
+    },
+    {
+      "title": "Working in the CRM",
+      "pages": [
+        {
+          "title": "Overview — The Command Centre",
+          "file": "sections/overview.md"
+        },
+        {
+          "title": "Mail — The Sales Inbox",
+          "file": "sections/mail.md"
+        },
+        {
+          "title": "WhatsApp",
+          "file": "sections/whatsapp.md"
+        },
+        {
+          "title": "Leads",
+          "file": "sections/leads.md"
+        },
+        {
+          "title": "Opportunities",
+          "file": "sections/opportunities.md"
+        },
+        {
+          "title": "Prospects",
+          "file": "sections/prospects.md"
+        },
+        {
+          "title": "Customers",
+          "file": "sections/customers.md"
+        },
+        {
+          "title": "Events & Tasks",
+          "file": "sections/events-and-tasks.md"
+        },
+        {
+          "title": "Calls",
+          "file": "sections/calls.md"
+        },
+        {
+          "title": "Activity Log",
+          "file": "sections/activity-log.md"
+        },
+        {
+          "title": "Campaigns",
+          "file": "sections/campaigns.md"
+        },
+        {
+          "title": "Sales Analytics",
+          "file": "sections/sales-analytics.md"
+        },
+        {
+          "title": "Reports",
+          "file": "sections/reports.md"
+        }
+      ]
+    },
+    {
+      "title": "How It Fits Together",
+      "pages": [
+        {
+          "title": "A Lead, End to End",
+          "file": "journeys/a-lead-end-to-end.md"
+        },
+        {
+          "title": "A Day in the CRM",
+          "file": "journeys/a-day-in-the-crm.md"
+        },
+        {
+          "title": "A Manager's Week",
+          "file": "journeys/a-managers-week.md"
+        }
+      ]
+    },
+    {
+      "title": "Setup & Administration",
+      "pages": [
+        {
+          "title": "Settings",
+          "file": "admin/settings.md"
+        },
+        {
+          "title": "The Desk Workspace",
+          "file": "admin/the-desk-workspace.md"
+        },
+        {
+          "title": "Who Can See What",
+          "file": "admin/who-can-see-what.md"
+        }
+      ]
+    },
+    {
+      "title": "Reference",
+      "pages": [
+        {
+          "title": "Glossary",
+          "file": "reference/glossary.md"
+        },
+        {
+          "title": "What the CRM Deliberately Does Not Do",
+          "file": "reference/what-it-does-not-do.md"
+        },
+        {
+          "title": "Where the Records Actually Live",
+          "file": "reference/where-records-live.md"
+        }
+      ]
+    }
+  ]
+}

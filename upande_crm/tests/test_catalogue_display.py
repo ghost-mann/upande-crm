@@ -271,8 +271,10 @@ class TestEditableEverything(DisplayCase):
 
 class TestBoxWeights(DisplayCase):
     def _box(self, name, dims):
-        return frappe.get_doc({"doctype": "CRM Box Type", "box_name": name, "length_cm": dims[0],
-                               "width_cm": dims[1], "height_cm": dims[2]}).insert()
+        doc = frappe.get_single("CRM Catalogue Setup")
+        doc.append("box_types", {"box_name": name, "length_cm": dims[0], "width_cm": dims[1], "height_cm": dims[2]})
+        doc.save(ignore_permissions=True)
+        return next(b for b in doc.box_types if b.box_name == name)
 
     def test_volumetric_weight_calculated(self):
         self.assertEqual(self._box("Disp box A", (100, 33, 20)).volumetric_weight, 11)

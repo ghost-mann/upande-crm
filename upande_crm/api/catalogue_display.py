@@ -13,7 +13,7 @@ wording.
   lines (user's decision).
 * Badges, the note and Badge/Subtitle specs belong to the product and repeat
   on every copy of its card; Column specs belong to the line.
-* A line whose box type is a sized CRM Box Type also shows the box size and
+* A line whose box type is a sized box in Catalogue setup also shows the box size and
   its volumetric weight, and its weight is the chargeable one — the larger of
   the line's actual weight and the box's volumetric weight (user's decision,
   2026-11-24: air freight bills on it).
@@ -27,6 +27,7 @@ import re
 import frappe
 from frappe.utils import cint, flt, strip_html
 
+from upande_crm.catalogue_setup import get_setup
 from upande_crm.catalogue_templates import DEFAULT_TEMPLATE, FONT_PAIRS, STARTERS
 
 FONT_CSS = "/assets/upande_crm/catalogue/fonts/{0}/fonts.css"
@@ -173,9 +174,7 @@ def build_display(doc, template, preview=False):
         fields=["name", "item_name", "image", "description", "item_group"])}
     products = {p.item: p for p in doc.get("products") or []}
     company = frappe.db.get_value("Company", doc.company, ["company_name", "company_logo"], as_dict=True) or {}
-    boxes = {b.name: b for b in frappe.get_all(
-        "CRM Box Type", filters={"name": ["in", list({l.box_type for l in doc.lines if l.box_type}) or [""]]},
-        fields=["name", "length_cm", "width_cm", "height_cm", "volumetric_weight"])}
+    boxes = {b["name"]: frappe._dict(b) for b in get_setup()["boxes"]}
 
     # Spec values may sit on the line or the product (a spec whose display kind
     # changed keeps its values where they were); product first, then any line.

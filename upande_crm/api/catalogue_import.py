@@ -36,14 +36,14 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from upande_crm.catalogue_setup import parse_dims
+from upande_crm.catalogue_setup import SETUP, normalise_box, normalise_bunch, normalise_length, parse_dims
 from upande_crm.upande_crm.doctype.crm_catalogue.crm_catalogue import round_price
 
 from upande_crm.api.crm import _guard
 from upande_crm.modules import requires_module
 
 TAB_CURRENCY = {"USD": "USD", "EUR": "EUR", "EURO": "EUR", "GBP": "GBP", "KES": "KES"}
-STANDARD, EIGHTH = "Standard", "1/8 box"
+STANDARD, EIGHTH = "Standard Box", "1/8th Box"  # Catalogue setup names
 
 
 def _text(v):
@@ -224,7 +224,20 @@ def _url(cell):
 
 
 def parse_offer_sheet(content, currencies, spec_headers=None):
-    """{"lines": [...], "terms": html} from the workbook bytes. Pure: no DB.
+    """{"lines": [...], "terms": html} from the workbook bytes, with box type,
+    length and bunching written the Catalogue setup way ("Standard" → "Standard
+    Box", "60 cm" → "60cm", "x25" → "25"). Reads only the setup's box names.
+    """
+    out = _parse_offer_sheet(content, currencies, spec_headers)
+    for l in out["lines"]:
+        l["box_type"] = normalise_box(l.get("box_type")) or STANDARD
+        l["grade"] = normalise_length(l.get("grade"))
+        l["bunch"] = normalise_bunch(l.get("bunch")) or None
+    return out
+
+
+def _parse_offer_sheet(content, currencies, spec_headers=None):
+    """The sheet as written. Pure: no DB.
 
     `spec_headers` ({spec key: [sheet header, ...]}) reads a template's spec
     columns too, from the group-header row; each line then carries `specs`.
@@ -341,7 +354,7 @@ def match_items(rows):
 @requires_module("cat")
 def crm_catalogue_import(file_url, currencies, catalogue=None, template=None):
     """Preview an uploaded offer sheet as catalogue lines. No catalogue is
-    changed; box types the sheet sizes are created (see ensure_box_types).
+    changed; box types the sheet sizes are added to Catalogue setup (see ensure_box_types).
 
     With a template (or a catalogue, whose template is used) the template's
     spec columns are read from the sheet headers named in `import_headers`:
@@ -374,26 +387,27 @@ def crm_catalogue_import(file_url, currencies, catalogue=None, template=None):
 
 
 def ensure_box_types(rows):
-    """Create a CRM Box Type for each box type the sheet sizes, or size one that
-    has no dimensions yet; an already-sized box type is never changed by an
+    """Add each box type the sheet sizes to Catalogue setup, or size a setup box
+    that has no dimensions yet; an already-sized box is never changed by an
     import. Returns the box types the sheet sized: [{name, created}]."""
     out, seen = [], set()
+    setup = frappe.get_single(SETUP)
+    boxes = {b.box_name: b for b in setup.box_types}
     for r in rows:
         dims, name = r.pop("box_dims", None), r.get("box_type")
         if not dims or not name or name in seen:
             continue
         seen.add(name)
-        if frappe.db.exists("CRM Box Type", name):
-            bt = frappe.get_doc("CRM Box Type", name)
-            if bt.length_cm and bt.width_cm and bt.height_cm:
-                continue
-            bt.length_cm, bt.width_cm, bt.height_cm = dims
-            bt.save()
-            out.append({"name": name, "created": 0})
-        else:
-            frappe.get_doc({"doctype": "CRM Box Type", "box_name": name, "length_cm": dims[0],
-                            "width_cm": dims[1], "height_cm": dims[2]}).insert()
-            out.append({"name": name, "created": 1})
+        box = boxes.get(name)
+        if box and box.length_cm and box.width_cm and box.height_cm:
+            continue
+        if not box:
+            box = boxes[name] = setup.append("box_types", {"box_name": name})
+        box.length_cm, box.width_cm, box.height_cm = dims
+        out.append({"name": name, "created": 0 if box.name else 1})
+    if out:
+        setup.flags.ignore_permissions = True
+        setup.save()
     for r in rows:
         r.pop("box_dims", None)
     return out

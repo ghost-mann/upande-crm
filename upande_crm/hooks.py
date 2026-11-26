@@ -72,7 +72,8 @@ before_migrate = "upande_crm.setup.setup"
 # one-shot patch.
 # Starter magazine templates are created after the model sync (before_migrate
 # runs too early for the template doctype); see catalogue_templates.py.
-after_migrate = ["upande_crm.apps_screen.sync_desktop_tile", "upande_crm.catalogue_templates.after_migrate"]
+after_migrate = ["upande_crm.apps_screen.sync_desktop_tile", "upande_crm.catalogue_templates.after_migrate",
+                 "upande_crm.catalogue_setup.ensure_setup"]
 
 # The one document hook in this app. `Prospect.make_opportunity` maps four fields
 # and Prospect owns no contact field, so an opportunity raised from a prospect used

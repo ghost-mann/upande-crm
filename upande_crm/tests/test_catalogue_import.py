@@ -15,6 +15,7 @@ import openpyxl
 from frappe.tests.utils import FrappeTestCase
 
 from upande_crm.api import catalogue_import as I
+from upande_crm.catalogue_setup import ensure_setup, get_setup
 
 REAL_SHEET = "/home/austin/Downloads/Marginpar FOB Combined pricelist Oct-Dec 2026 final.xlsx"
 
@@ -68,20 +69,20 @@ def sample_sheet():
     return buf.getvalue()
 
 
-def _line(lines, product, grade, box_type="Standard"):
+def _line(lines, product, grade, box_type="Standard Box"):
     return next(l for l in lines if l["product"] == product and l["grade"] == grade and l["box_type"] == box_type)
 
 
 class TestParse(FrappeTestCase):
     def test_parses_standard_and_eighth_box_lines(self):
         lines = I.parse_offer_sheet(sample_sheet(), ["USD", "EUR"])["lines"]
-        std = _line(lines, "Agapanthus 'Gletsjer'", "60 cm")
-        eighth = _line(lines, "Agapanthus 'Gletsjer'", "60 cm", "1/8 box")
-        self.assertEqual((std["pack_qty"], std["bunch"], std["weight"], std["color"]), (300, "x10", 11.28, "White"))
+        std = _line(lines, "Agapanthus 'Gletsjer'", "60cm")
+        eighth = _line(lines, "Agapanthus 'Gletsjer'", "60cm", "1/8th Box")
+        self.assertEqual((std["pack_qty"], std["bunch"], std["weight"], std["color"]), (300, "10", 11.28, "White"))
         self.assertEqual(std["prices"]["USD"]["price"], 0.23)
         self.assertEqual(std["prices"]["USD"]["tier"], 0.22)
         self.assertEqual(eighth["pack_qty"], 50)
-        self.assertEqual(eighth["bunch"], "x10")
+        self.assertEqual(eighth["bunch"], "10")
         self.assertEqual(eighth["prices"]["USD"]["price"], 0.27)
         self.assertNotIn("tier", eighth["prices"]["USD"])
         self.assertEqual(std["info_url"], "https://www.marginpar.com/flowers/agapanthus-gletsjer")
@@ -89,16 +90,16 @@ class TestParse(FrappeTestCase):
 
     def test_no_eighth_line_without_eighth_price(self):
         lines = I.parse_offer_sheet(sample_sheet(), ["USD"])["lines"]
-        self.assertFalse([l for l in lines if l["grade"] == "50 cm" and l["box_type"] == "1/8 box"])
+        self.assertFalse([l for l in lines if l["grade"] == "50cm" and l["box_type"] == "1/8th Box"])
 
     def test_events_block_is_ignored(self):
         lines = I.parse_offer_sheet(sample_sheet(), ["USD"])["lines"]
-        std = _line(lines, "Aster (Novi Belgii Grp) Dark Milka", "70 cm")
+        std = _line(lines, "Aster (Novi Belgii Grp) Dark Milka", "70cm")
         self.assertEqual(std["prices"]["USD"]["price"], 0.21)  # not the 0.3045 Xmas price
 
     def test_joins_usd_and_eur_tabs(self):
         lines = I.parse_offer_sheet(sample_sheet(), ["USD", "EUR"])["lines"]
-        std = _line(lines, "Agapanthus 'Gletsjer'", "60 cm")
+        std = _line(lines, "Agapanthus 'Gletsjer'", "60cm")
         self.assertEqual(std["prices"]["EUR"]["price"], 0.2)
         self.assertEqual(len(lines), 6)  # 4 standard + 2 eighth, not doubled by the second tab
 
@@ -159,9 +160,9 @@ class TestSpecImport(FrappeTestCase):
         buf = BytesIO()
         wb.save(buf)
         lines = I.parse_offer_sheet(buf.getvalue(), ["USD"], spec_headers={"vase_life": ["vase life"]})["lines"]
-        std = _line(lines, "Agapanthus 'Gletsjer'", "50 cm")
+        std = _line(lines, "Agapanthus 'Gletsjer'", "50cm")
         self.assertEqual(std["specs"], {"vase_life": "14 days"})
-        self.assertEqual(_line(lines, "Agapanthus 'Gletsjer'", "60 cm")["specs"], {})
+        self.assertEqual(_line(lines, "Agapanthus 'Gletsjer'", "60cm")["specs"], {})
 
     def test_without_spec_headers_unchanged(self):
         lines = I.parse_offer_sheet(sample_sheet(), ["USD"])["lines"]
@@ -206,7 +207,7 @@ class TestFlatSheet(FrappeTestCase):
         self.assertEqual((sol["vbn"], sol["color"], sol["grade"], sol["bunch"], sol["pack_qty"], sol["weight"]),
                          ("110402", "Yellow", "70cm", "25", 300, 12))
         self.assertEqual(sol["prices"], {"USD": {"price": 0.19}})  # "$0.19" text reads as a number
-        self.assertEqual(sol["box_type"], "Standard")  # blank box type
+        self.assertEqual(sol["box_type"], "Standard Box")  # blank box type
         self.assertEqual(sol["box_dims"], (100, 33, 20))
         self.assertIsNone(lines[1]["box_dims"])
         self.assertEqual(lines[2]["info_url"], "https://www.marginpar.com/flowers/agapanthus-gletsjer")
@@ -222,18 +223,26 @@ class TestFlatSheet(FrappeTestCase):
     def test_named_box_type_kept(self):
         rows = [["1/8 box"] + FLAT_ROWS[0][1:]]
         lines = I.parse_offer_sheet(flat_sheet(rows=rows), ["USD"])["lines"]
-        self.assertEqual(lines[0]["box_type"], "1/8 box")
+        self.assertEqual(lines[0]["box_type"], "1/8th Box")  # old name → setup name
 
     def test_box_types_created_once_never_overwritten(self):
         name = "Flat test box"
         rows = [{"box_type": name, "box_dims": (100, 33, 20)}, {"box_type": name, "box_dims": (1, 1, 1)}]
         out = I.ensure_box_types(rows)
         self.assertEqual(out, [{"name": name, "created": 1}])
-        bt = frappe.get_doc("CRM Box Type", name)
-        self.assertEqual((bt.length_cm, bt.width_cm, bt.height_cm, bt.volumetric_weight), (100, 33, 20, 11))
+        box = next(b for b in get_setup()["boxes"] if b["name"] == name)
+        self.assertEqual((box["length_cm"], box["width_cm"], box["height_cm"], box["volumetric_weight"]), (100, 33, 20, 11))
         self.assertNotIn("box_dims", rows[0])
         self.assertEqual(I.ensure_box_types([{"box_type": name, "box_dims": (50, 50, 50)}]), [])
-        self.assertEqual(frappe.db.get_value("CRM Box Type", name, "length_cm"), 100)
+        box = next(b for b in get_setup()["boxes"] if b["name"] == name)
+        self.assertEqual(box["length_cm"], 100)
+
+    def test_unsized_setup_box_gets_sized(self):
+        ensure_setup()
+        out = I.ensure_box_types([{"box_type": "Upright Box", "box_dims": (80, 40, 30)}])
+        self.assertEqual(out, [{"name": "Upright Box", "created": 0}])
+        box = next(b for b in get_setup()["boxes"] if b["name"] == "Upright Box")
+        self.assertEqual(box["volumetric_weight"], 16)
 
     def test_old_layout_still_wins_when_no_flat_header(self):
         lines = I.parse_offer_sheet(sample_sheet(), ["USD"])["lines"]

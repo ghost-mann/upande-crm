@@ -286,3 +286,7 @@ def setup():
 
     ensure_starters()
     assign_default_template()
+    if frappe.db.table_exists("CRM Catalogue Box Type"):
+        from upande_crm.catalogue_setup import ensure_setup
+
+        ensure_setup()

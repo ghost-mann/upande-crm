@@ -13,7 +13,7 @@ function lines(text) {
   return String(text || '').split(/\n|,/).map((s) => s.trim()).filter(Boolean);
 }
 
-function ListEditor({ value, onChange, disabled, placeholder }) {
+export function ListEditor({ value, onChange, disabled, placeholder }) {
   const items = lines(value);
   const [draft, setDraft] = useState('');
   const write = (next) => onChange(next.join('\n'));

@@ -8,6 +8,7 @@ import Activity from './Activity';
 import WhatsAppSettings from './WhatsApp';
 import CatalogueSettings from './Catalogues';
 import CatalogueTemplates from './CatalogueTemplates';
+import CatalogueSetup from './CatalogueSetup';
 import Theme from './Theme';
 import Integrations from './Integrations';
 
@@ -22,6 +23,7 @@ const TABS = {
   activity: Activity,
   wa: WhatsAppSettings,
   catalogues: CatalogueSettings,
+  'catalogue-setup': CatalogueSetup,
   templates: CatalogueTemplates,
   theme: Theme,
   health: Integrations,

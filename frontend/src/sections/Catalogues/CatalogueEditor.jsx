@@ -199,7 +199,8 @@ export default function CatalogueEditor({ name, onBack, onOpen }) {
       });
       set({ lines, products: prods, ...(res.terms && !doc.terms ? { terms: res.terms } : {}) });
       setUnmatched(res.unmatched.map((u) => ({ ...u, _k: key() })));
-      if ((res.box_types || []).length) loadSetup();
+      const sized = (res.box_types || []).map((b) => b.name);
+      if (sized.length) loadSetup();
       setNote(`Imported ${fmt(lines.length)} lines${res.unmatched.length ? ` · ${res.unmatched.length} need an item` : ''}${
         sized.length ? ` · box size set for ${sized.join(', ')}` : ''} — review, then Save.`);
     } catch (e) { setErr(e.message); } finally { setImporting(false); if (file.current) file.current.value = ''; }

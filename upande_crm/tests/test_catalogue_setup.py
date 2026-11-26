@@ -65,6 +65,26 @@ class TestCatalogueSetup(FrappeTestCase):
         self.assertEqual(normalise_bunch("25"), "25")
         self.assertEqual(normalise_length(""), "")
 
+    def test_bare_number_only_becomes_cm_when_listed(self):
+        self.assertEqual(normalise_length("60"), "60cm")  # 60cm is a seed
+        self.assertEqual(normalise_length("12"), "12")  # avocado count, not a length
+        self.assertEqual(normalise_length("AA"), "AA")
+
+    def test_setup_values_saved_canonical(self):
+        doc = frappe.get_single(SETUP)
+        doc.append("lengths", {"length": "65 cm"})
+        doc.set("bunching", [{"bunch": "x10"}])
+        doc.save(ignore_permissions=True)
+        s = get_setup()
+        self.assertIn("65cm", s["lengths"])
+        self.assertEqual(s["bunching"], ["10"])
+
+    def test_setup_spelling_duplicate_rejected(self):
+        doc = frappe.get_single(SETUP)
+        doc.append("lengths", {"length": "60 cm"})  # 60cm is already a seed
+        with self.assertRaises(frappe.ValidationError):
+            doc.save(ignore_permissions=True)
+
     def test_line_key_matches_old_spellings(self):
         self.assertEqual(line_key("I1", "60 cm", "Standard"), line_key("I1", "60cm", "Standard Box"))
         self.assertEqual(line_key("I1", "60", "1/8 box"), line_key("I1", "60cm", "1/8th Box"))

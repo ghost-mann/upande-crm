@@ -78,20 +78,46 @@ def _match(value, options):
     return next((o for o in options if _key(o) == k), None)
 
 
+def _lists():
+    """Box names and lengths, read once per request (a save normalises every
+    line). Cleared whenever the setup is saved."""
+    cached = getattr(frappe.local, "catalogue_setup_lists", None)
+    if cached is None:
+        doc = frappe.get_single(SETUP)
+        cached = frappe.local.catalogue_setup_lists = {
+            "boxes": [b.box_name for b in doc.box_types], "lengths": [r.length for r in doc.lengths]}
+        frappe.db.after_rollback.add(clear_cache)  # what this read saw may be undone
+    return cached
+
+
+def clear_cache():
+    frappe.local.catalogue_setup_lists = None
+
+
 def normalise_box(v):
     v = str(v or "").strip()
     if not v:
         return ""
-    boxes = [b.box_name for b in frappe.get_single(SETUP).box_types]
-    return _match(v, boxes) or BOX_ALIASES.get(_key(v)) or v
+    return _match(v, _lists()["boxes"]) or BOX_ALIASES.get(_key(v)) or v
+
+
+def canon_length(v):
+    """"60 cm" / "60CM" → "60cm". A bare number is left alone. No DB."""
+    v = str(v or "").strip()
+    m = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*cm", v, re.I)
+    return f"{m.group(1).replace(',', '.')}cm" if m else v
 
 
 def normalise_length(v):
-    v = str(v or "").strip()
+    """A length written the setup way. A bare number ("60") becomes "60cm" only
+    when "60cm" is in the lengths list — an avocado count of 12 stays 12."""
+    v = canon_length(v)
     if not v:
         return ""
-    m = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(cm)?", v, re.I)
-    return f"{m.group(1).replace(',', '.')}cm" if m else v
+    lengths = _lists()["lengths"]
+    if re.fullmatch(r"\d+(?:[.,]\d+)?", v):
+        return _match(f"{v.replace(',', '.')}cm", lengths) or v
+    return _match(v, lengths) or v
 
 
 def normalise_bunch(v):
@@ -116,11 +142,15 @@ def pack_rate(item, length, box_type):
 
 def validate_setup(doc):
     """Controller validate for CRM Catalogue Setup."""
+    clear_cache()
+    canon = {"box_name": lambda v: str(v or "").strip(), "length": canon_length, "bunch": normalise_bunch}
+    for p in doc.pack_rates:
+        p.length = canon_length(p.length)
     for table, field, label in (("box_types", "box_name", _("Box type")), ("lengths", "length", _("Length")),
                                 ("bunching", "bunch", _("Bunching"))):
         seen = set()
         for r in doc.get(table):
-            r.set(field, str(r.get(field) or "").strip())
+            r.set(field, canon[field](r.get(field)))
             if _key(r.get(field)) in seen:
                 frappe.throw(_("{0} \"{1}\" is listed twice").format(label, r.get(field)))
             seen.add(_key(r.get(field)))

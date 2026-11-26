@@ -193,6 +193,13 @@ class TestSetupValues(FrappeTestCase):
         out = C.crm_catalogue_save(payload(lines=self._line(grade="", bunch="")))
         self.assertTrue(out["catalogue"]["name"])
 
+    def test_length_added_with_space_in_setup_saves_on_a_line(self):
+        doc = frappe.get_single("CRM Catalogue Setup")
+        doc.append("lengths", {"length": "66 cm"})
+        doc.save(ignore_permissions=True)
+        out = C.crm_catalogue_save(payload(lines=self._line(grade="66 cm")))
+        self.assertEqual(out["catalogue"]["lines"][0]["grade"], "66cm")
+
     def test_setup_get_shape(self):
         sales_user()
         frappe.set_user(SALES)
